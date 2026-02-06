@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFO Scenario Planner — AI-Powered</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg-primary:#0a0e17;--bg-secondary:#111827;--bg-card:#151d2e;--bg-card-hover:#1a2438;--bg-sidebar:#0d1320;
+  --border:#1e293b;--border-active:#334155;
+  --text-primary:#f1f5f9;--text-secondary:#94a3b8;--text-muted:#64748b;
+  --accent-green:#10b981;--accent-green-dim:rgba(16,185,129,0.15);
+  --accent-red:#ef4444;--accent-red-dim:rgba(239,68,68,0.15);
+  --accent-blue:#3b82f6;--accent-blue-dim:rgba(59,130,246,0.12);
+  --accent-amber:#f59e0b;--accent-amber-dim:rgba(245,158,11,0.12);
+  --accent-purple:#8b5cf6;--accent-purple-dim:rgba(139,92,246,0.12);
+  --accent-cyan:#06b6d4;
+  --slider-track:#1e293b;--slider-thumb:#3b82f6;
+  --font-sans:'DM Sans',sans-serif;--font-mono:'JetBrains Mono',monospace;
+  --radius:10px;--radius-sm:6px;
+}
+html{font-size:14px}
+body{font-family:var(--font-sans);background:var(--bg-primary);color:var(--text-primary);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.app{display:flex;min-height:100vh}
+
+/* Sidebar */
+.sidebar{width:340px;min-width:340px;background:var(--bg-sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100vh;position:sticky;top:0;z-index:10}
+.sidebar-header{padding:24px 22px 18px;border-bottom:1px solid var(--border)}
+.sidebar-header h1{font-size:1.15rem;font-weight:700;letter-spacing:-0.02em;display:flex;align-items:center;gap:10px}
+.sidebar-header h1 .icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent-blue),var(--accent-purple));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.sidebar-header p{font-size:0.78rem;color:var(--text-muted);margin-top:6px;line-height:1.5}
+.sidebar-scroll{flex:1;overflow-y:auto;padding:16px 22px 24px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.sidebar-scroll::-webkit-scrollbar{width:4px}.sidebar-scroll::-webkit-scrollbar-track{background:transparent}.sidebar-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+
+/* Upload */
+.upload-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:28px 16px;text-align:center;cursor:pointer;transition:all .25s;margin-bottom:14px;position:relative;overflow:hidden}
+.upload-zone::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--accent-blue-dim),var(--accent-purple-dim));opacity:0;transition:opacity .25s}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--accent-blue)}.upload-zone:hover::before,.upload-zone.dragover::before{opacity:1}
+.upload-zone .upload-icon{font-size:28px;margin-bottom:8px;position:relative}
+.upload-zone .upload-text{font-size:.85rem;font-weight:600;color:var(--text-primary);position:relative}
+.upload-zone .upload-sub{font-size:.72rem;color:var(--text-muted);margin-top:4px;position:relative}
+.upload-zone.loaded{border-color:var(--accent-green);border-style:solid}.upload-zone.loaded::before{opacity:0}
+.upload-zone.loaded .upload-icon::after{content:'✓';position:absolute;right:-8px;bottom:-2px;font-size:14px;color:var(--accent-green)}
+.upload-zone.processing{border-color:var(--accent-purple);border-style:solid;pointer-events:none}
+#fileInput{display:none}
+
+/* AI Overlay */
+.ai-overlay{display:none;position:fixed;inset:0;background:rgba(10,14,23,.88);backdrop-filter:blur(8px);z-index:100;justify-content:center;align-items:center}
+.ai-overlay.active{display:flex}
+.ai-modal{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:40px 48px;text-align:center;max-width:440px;width:90%;animation:modalIn .35s ease-out}
+@keyframes modalIn{from{opacity:0;transform:translateY(20px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+.ai-spinner{width:48px;height:48px;border:3px solid var(--border);border-top-color:var(--accent-purple);border-right-color:var(--accent-blue);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 20px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ai-modal h3{font-size:1.1rem;font-weight:700;margin-bottom:8px}
+.ai-modal .ai-status{font-size:.82rem;color:var(--text-muted);line-height:1.6}
+.ai-modal .ai-steps{text-align:left;margin-top:20px}
+.ai-step{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:.78rem;color:var(--text-muted);transition:color .3s}
+.ai-step.active{color:var(--text-primary)}.ai-step.done{color:var(--accent-green)}
+.ai-step-icon{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;background:var(--bg-secondary);border:1px solid var(--border);transition:all .3s}
+.ai-step.active .ai-step-icon{background:var(--accent-purple-dim);border-color:var(--accent-purple);color:var(--accent-purple);animation:pulse-step 1.2s ease-in-out infinite}
+.ai-step.done .ai-step-icon{background:var(--accent-green-dim);border-color:var(--accent-green);color:var(--accent-green)}
+@keyframes pulse-step{0%,100%{box-shadow:0 0 0 0 rgba(139,92,246,.3)}50%{box-shadow:0 0 0 5px rgba(139,92,246,0)}}
+
+/* AI Summary & Classification */
+.ai-summary-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:24px}
+.ai-summary-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ai-summary-header .ai-badge{display:flex;align-items:center;gap:6px;font-size:.7rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-purple);background:var(--accent-purple-dim);padding:4px 10px;border-radius:20px;border:1px solid rgba(139,92,246,.25)}
+.ai-summary-header .ai-badge::before{content:'✦';font-size:10px}
+.ai-summary-title{font-size:.82rem;font-weight:600}
+.ai-summary-text{font-size:.8rem;color:var(--text-secondary);line-height:1.65;margin-bottom:16px}
+.ai-classification-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ai-class-item{background:var(--bg-secondary);border-radius:var(--radius-sm);padding:10px 12px;border-left:3px solid var(--border);transition:border-color .2s}
+.ai-class-item:hover{border-left-color:var(--accent-blue)}
+.ai-class-item .aci-lever{font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--accent-blue);margin-bottom:4px}
+.ai-class-item .aci-accounts{font-size:.72rem;color:var(--text-muted);line-height:1.5}
+.ai-class-item .aci-value{font-family:var(--font-mono);font-size:.82rem;font-weight:600;color:var(--text-primary);margin-top:4px}
+
+/* Reconciliation Checks */
+.recon-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:24px}
+.recon-title{font-size:.82rem;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.recon-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.recon-check{background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px 14px;border-left:3px solid var(--border)}
+.recon-check.pass{border-left-color:var(--accent-green)}.recon-check.warn{border-left-color:var(--accent-amber)}.recon-check.fail{border-left-color:var(--accent-red)}
+.recon-check .rc-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.recon-check .rc-name{font-size:.75rem;font-weight:600;color:var(--text-secondary)}
+.recon-check .rc-status{font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:2px 8px;border-radius:10px}
+.recon-check.pass .rc-status{color:var(--accent-green);background:var(--accent-green-dim)}
+.recon-check.warn .rc-status{color:var(--accent-amber);background:var(--accent-amber-dim)}
+.recon-check.fail .rc-status{color:var(--accent-red);background:var(--accent-red-dim)}
+.recon-check .rc-detail{font-size:.72rem;color:var(--text-muted);line-height:1.55}
+.recon-check .rc-detail span{font-family:var(--font-mono);font-weight:600}
+
+/* Sliders */
+.slider-section-title{font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);margin:20px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.slider-group{margin-bottom:14px}
+.slider-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.slider-label span:first-child{font-size:.8rem;font-weight:500;color:var(--text-secondary)}
+.slider-value{font-family:var(--font-mono);font-size:.78rem;font-weight:600;color:var(--text-primary);background:var(--bg-card);padding:2px 8px;border-radius:4px;min-width:60px;text-align:right}
+.slider-value.positive{color:var(--accent-green)}.slider-value.negative{color:var(--accent-red)}
+input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:3px;background:var(--slider-track);outline:none;cursor:pointer}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--slider-thumb);border:3px solid var(--bg-sidebar);box-shadow:0 0 0 2px var(--slider-thumb),0 2px 8px rgba(0,0,0,.4);cursor:pointer;transition:transform .15s,box-shadow .15s}
+input[type="range"]::-webkit-slider-thumb:hover{transform:scale(1.15);box-shadow:0 0 0 3px var(--slider-thumb),0 2px 12px rgba(59,130,246,.4)}
+input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--slider-thumb);border:3px solid var(--bg-sidebar);box-shadow:0 0 0 2px var(--slider-thumb),0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.slider-range-labels{display:flex;justify-content:space-between;font-size:.65rem;color:var(--text-muted);margin-top:2px;font-family:var(--font-mono)}
+.reset-btn{width:100%;padding:10px;background:transparent;border:1px solid var(--border);color:var(--text-secondary);border-radius:var(--radius-sm);font-family:var(--font-sans);font-size:.78rem;font-weight:500;cursor:pointer;margin-top:16px;transition:all .2s}
+.reset-btn:hover{border-color:var(--accent-blue);color:var(--accent-blue);background:var(--accent-blue-dim)}
+
+/* Main */
+.main{flex:1;padding:28px 32px;overflow-y:auto;background:radial-gradient(ellipse at 20% 0%,rgba(59,130,246,.04) 0%,transparent 60%),radial-gradient(ellipse at 80% 100%,rgba(139,92,246,.03) 0%,transparent 60%),var(--bg-primary)}
+.top-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.top-bar h2{font-size:1.35rem;font-weight:700;letter-spacing:-0.02em}
+.badge-row{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:var(--font-mono);font-size:.7rem;font-weight:500;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card)}
+.badge.live{border-color:var(--accent-green);color:var(--accent-green);background:var(--accent-green-dim);animation:pulse-badge 2s ease-in-out infinite}
+.badge.ai-parsed{border-color:var(--accent-purple);color:var(--accent-purple);background:var(--accent-purple-dim)}
+@keyframes pulse-badge{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.2)}50%{box-shadow:0 0 0 6px rgba(16,185,129,0)}}
+
+/* Cards */
+.cash-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.cash-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 16px;transition:border-color .2s,transform .2s}
+.cash-card:hover{border-color:var(--border-active);transform:translateY(-1px)}
+.cash-card .card-label{font-size:.7rem;font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:8px}
+.cash-card .card-value{font-family:var(--font-mono);font-size:1.35rem;font-weight:700;letter-spacing:-0.02em}
+.cash-card .card-delta{font-family:var(--font-mono);font-size:.72rem;font-weight:500;margin-top:6px;display:flex;align-items:center;gap:4px}
+.cash-card .card-delta.positive{color:var(--accent-green)}.cash-card .card-delta.negative{color:var(--accent-red)}
+.cash-card.highlight-green{border-left:3px solid var(--accent-green)}.cash-card.highlight-blue{border-left:3px solid var(--accent-blue)}
+.cash-card.highlight-amber{border-left:3px solid var(--accent-amber)}.cash-card.highlight-purple{border-left:3px solid var(--accent-purple)}
+
+/* Charts */
+.charts-row{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-bottom:24px}
+.chart-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.chart-panel-title{font-size:.82rem;font-weight:600;margin-bottom:4px}
+.chart-panel-sub{font-size:.7rem;color:var(--text-muted);margin-bottom:16px}
+.waterfall-container{position:relative;height:340px}
+.gauge-container{position:relative;height:260px;display:flex;align-items:center;justify-content:center}
+.gauge-center-text{position:absolute;text-align:center;top:55%}
+.gauge-center-text .gauge-val{font-family:var(--font-mono);font-size:2rem;font-weight:700}
+.gauge-center-text .gauge-label{font-size:.72rem;color:var(--text-muted);margin-top:2px}
+.gauge-meta{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gauge-meta-item{background:var(--bg-secondary);border-radius:var(--radius-sm);padding:10px 12px}
+.gauge-meta-item .gm-label{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+.gauge-meta-item .gm-value{font-family:var(--font-mono);font-size:1rem;font-weight:600;margin-top:2px}
+
+/* Table */
+.table-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.table-panel-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.table-panel-title{font-size:.82rem;font-weight:600}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+thead th{text-align:left;padding:10px 14px;font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);background:var(--bg-secondary);border-bottom:1px solid var(--border)}
+thead th:first-child{border-radius:var(--radius-sm) 0 0 0}thead th:last-child{border-radius:0 var(--radius-sm) 0 0}
+tbody td{padding:10px 14px;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:.78rem}
+tbody td:first-child{font-family:var(--font-sans);font-weight:500;color:var(--text-secondary)}
+tbody tr:hover{background:var(--bg-card-hover)}
+tbody tr.row-total{font-weight:700;background:var(--bg-secondary)}tbody tr.row-total td{border-bottom:2px solid var(--border-active)}
+tbody tr.row-section{background:rgba(59,130,246,.04)}tbody tr.row-section td:first-child{color:var(--text-muted);font-style:italic;font-size:.72rem}
+tbody tr.row-adj{background:rgba(245,158,11,.06)}tbody tr.row-adj td:first-child{color:var(--accent-amber);font-style:italic}
+.delta-pos{color:var(--accent-green)}.delta-neg{color:var(--accent-red)}.delta-neutral{color:var(--text-muted)}
+
+/* Empty / Misc */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 40px;text-align:center}
+.empty-state .empty-icon{font-size:56px;margin-bottom:20px;opacity:.5}
+.empty-state h3{font-size:1.1rem;font-weight:600;margin-bottom:8px}
+.empty-state p{font-size:.82rem;color:var(--text-muted);max-width:400px;line-height:1.6}
+.sample-btn{padding:10px 24px;background:linear-gradient(135deg,var(--accent-blue),var(--accent-purple));border:none;color:white;border-radius:var(--radius-sm);font-family:var(--font-sans);font-size:.82rem;font-weight:600;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.sample-btn:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(59,130,246,.3)}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.animate-in{animation:fadeIn .4s ease-out forwards}
+.delay-1{animation-delay:.05s;opacity:0}.delay-2{animation-delay:.1s;opacity:0}.delay-3{animation-delay:.15s;opacity:0}.delay-4{animation-delay:.2s;opacity:0}
+
+@media(max-width:1200px){.charts-row{grid-template-columns:1fr}.cash-cards{grid-template-columns:repeat(2,1fr)}.ai-classification-grid{grid-template-columns:1fr}.recon-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.sidebar{width:300px;min-width:300px}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- AI OVERLAY -->
+  <div class="ai-overlay" id="aiOverlay">
+    <div class="ai-modal">
+      <div class="ai-spinner"></div>
+      <h3>AI Analysing Financial Statement</h3>
+      <p class="ai-status" id="aiStatusText">Preparing document…</p>
+      <div class="ai-steps">
+        <div class="ai-step" id="step1"><span class="ai-step-icon">1</span> Reading PDF document</div>
+        <div class="ai-step" id="step2"><span class="ai-step-icon">2</span> Extracting P&amp;L line items</div>
+        <div class="ai-step" id="step3"><span class="ai-step-icon">3</span> Classifying &amp; cross-checking totals</div>
+        <div class="ai-step" id="step4"><span class="ai-step-icon">4</span> Reconciling NPAT &amp; cash</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1><span class="icon">◈</span> CFO Scenario Planner</h1>
+      <p>Upload financials (PDF, CSV, JSON). AI extracts, classifies &amp; auto-reconciles P&amp;L to stated NPAT.</p>
+    </div>
+    <div class="sidebar-scroll">
+      <div class="upload-zone" id="uploadZone">
+        <div class="upload-icon">📂</div>
+        <div class="upload-text">Drop financial data here</div>
+        <div class="upload-sub">PDF, CSV or JSON — AI-powered extraction</div>
+        <input type="file" id="fileInput" accept=".csv,.json,.tsv,.pdf">
+      </div>
+      <button class="sample-btn" style="width:100%;margin-bottom:8px;margin-top:0" onclick="loadSampleData()">Load Sample Data (ExampleCo)</button>
+      <div id="slidersContainer"></div>
+      <button class="reset-btn" onclick="resetSliders()">↺ &nbsp;Reset All to Original</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">📊</div>
+      <h3>No Financial Data Loaded</h3>
+      <p>Upload a PDF financial statement, CSV, or JSON. AI will extract, classify, auto-reconcile to stated NPAT, and populate the scenario planner.</p>
+      <button class="sample-btn" style="margin-top:20px" onclick="loadSampleData()">Load Sample Data</button>
+    </div>
+    <div id="dashboard" style="display:none"></div>
+  </main>
+</div>
+
+<script>
+/*  ╔═══════════════════════════════════════════════════╗
+    ║  P&L STRUCTURE:                                    ║
+    ║                                                    ║
+    ║  Revenue (Total Sales)                             ║
+    ║  − COGS                                            ║
+    ║  = Gross Profit                                    ║
+    ║  − Payroll   − Marketing   − R&D   − Overhead      ║
+    ║  − Unclassified Expenses (auto-reconciliation)     ║
+    ║  + Other Operating Income                          ║
+    ║  = EBITDA                                          ║
+    ║  − D&A                                             ║
+    ║  = EBIT                                            ║
+    ║  + Interest Income   − Interest Expense            ║
+    ║  = EBT                                             ║
+    ║  − Tax Expense (actual from financials)            ║
+    ║  = NPAT  ← must tie to stated NPAT                 ║
+    ║                                                    ║
+    ║  AUTO-RECONCILIATION:                              ║
+    ║  If classified expenses don't produce stated NPAT, ║
+    ║  the gap is captured as "Unclassified Expenses"    ║
+    ║  so the model ALWAYS ties to the financial stmts.  ║
+    ╚═══════════════════════════════════════════════════╝  */
+
+const SLIDER_DEFS = [
+  {id:'revenueGrowth',label:'Revenue Growth',unit:'%',min:-50,max:100,step:1,default:0,category:'revenue'},
+  {id:'cogsRatio',label:'COGS / Cost of Sales',unit:'%',min:-50,max:50,step:1,default:0,category:'costs'},
+  {id:'payroll',label:'Payroll Adjustment',unit:'%',min:-40,max:60,step:1,default:0,category:'costs'},
+  {id:'marketing',label:'Marketing Spend',unit:'%',min:-80,max:150,step:5,default:0,category:'costs'},
+  {id:'rnd',label:'R&D Spend',unit:'%',min:-50,max:100,step:5,default:0,category:'costs'},
+  {id:'overhead',label:'G&A / Overhead',unit:'%',min:-40,max:60,step:1,default:0,category:'costs'},
+  {id:'depAmort',label:'Depreciation & Amort.',unit:'%',min:-30,max:80,step:5,default:0,category:'noncash'},
+  {id:'taxRate',label:'Tax Expense Adj.',unit:'%',min:-30,max:30,step:1,default:0,category:'tax'},
+  {id:'capex',label:'Capital Expenditure',unit:'%',min:-60,max:150,step:5,default:0,category:'cash'},
+  {id:'wc',label:'Working Capital Δ',unit:'%',min:-100,max:200,step:5,default:0,category:'cash'},
+];
+
+let baseData = null, sliderVals = {}, waterfallChart = null, gaugeChart = null, aiClassification = null;
+
+// ═══════════════════════════════════════
+//  FILE UPLOAD
+// ═══════════════════════════════════════
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+uploadZone.addEventListener('click',()=>fileInput.click());
+uploadZone.addEventListener('dragover',e=>{e.preventDefault();uploadZone.classList.add('dragover')});
+uploadZone.addEventListener('dragleave',()=>uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop',e=>{e.preventDefault();uploadZone.classList.remove('dragover');if(e.dataTransfer.files.length)handleFile(e.dataTransfer.files[0])});
+fileInput.addEventListener('change',e=>{if(e.target.files.length)handleFile(e.target.files[0])});
+
+async function handleFile(file){
+  const ext=file.name.split('.').pop().toLowerCase();
+  if(ext==='pdf'){await handlePDFWithAI(file);return;}
+  const reader=new FileReader();
+  reader.onload=e=>{try{let data;if(ext==='json')data=JSON.parse(e.target.result);else{const p=Papa.parse(e.target.result,{header:true,dynamicTyping:true,skipEmptyLines:true});data=csvToFinancials(p.data);}aiClassification=null;ingestData(data);uploadZone.classList.add('loaded');uploadZone.classList.remove('processing');uploadZone.querySelector('.upload-text').textContent=file.name;uploadZone.querySelector('.upload-sub').textContent='Data loaded ✓';}catch(err){alert('Could not parse file.\n'+err.message);console.error(err);}};
+  reader.readAsText(file);
+}
+
+// ═══════════════════════════════════════
+//  AI PDF PARSING
+// ═══════════════════════════════════════
+async function handlePDFWithAI(file){
+  const overlay=document.getElementById('aiOverlay');
+  overlay.classList.add('active');uploadZone.classList.add('processing');setStep(1);
+  try{
+    const base64Data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('Read failed'));r.readAsDataURL(file)});
+    await delay(300);setStep(2);
+    const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:4000,messages:[{role:'user',content:[{type:'document',source:{type:'base64',media_type:'application/pdf',data:base64Data}},{type:'text',text:buildExtractionPrompt()}]}]})});
+    if(!response.ok)throw new Error('API error '+response.status+': '+await response.text());
+    const apiData=await response.json();setStep(3);await delay(400);
+    const text=apiData.content.filter(b=>b.type==='text').map(b=>b.text).join('\n');
+    const cleaned=text.replace(/```json\s*/g,'').replace(/```\s*/g,'').trim();
+    const parsed=JSON.parse(cleaned);
+    setStep(4);await delay(300);
+    aiClassification=parsed;
+    ingestData(mapAIResponse(parsed));
+    uploadZone.classList.remove('processing');uploadZone.classList.add('loaded');
+    uploadZone.querySelector('.upload-text').textContent=file.name;
+    uploadZone.querySelector('.upload-sub').textContent='AI extracted & reconciled ✓';
+  }catch(err){console.error('AI PDF error:',err);alert('AI parsing failed: '+err.message+'\n\nTry CSV/JSON.');uploadZone.classList.remove('processing');}
+  finally{overlay.classList.remove('active');resetSteps();}
+}
+
+function buildExtractionPrompt(){
+  return `You are a CFO-grade financial analyst. Extract the P&L (Income Statement) for the LATEST AVAILABLE PERIOD.
+
+CRITICAL RULES:
+1. Revenue = Total Sales / Turnover from the Trading Statement or top of Income Statement.
+2. COGS = Cost of Sales / Cost of Goods from Trading Statement.
+3. Interest Income is SEPARATE — it goes BELOW EBIT, NOT in operating income.
+4. "otherOperatingIncome" = non-interest income included in operations (other revenue in trading, sundry income). NOT interest income.
+5. Tax: extract the ACTUAL tax expense number from the statement. Do NOT calculate from a rate.
+6. statedNPAT: the EXACT Net Profit After Tax figure shown on the Income Statement. This is the source of truth.
+7. totalExpensesStated: the EXACT Total Expenses figure shown on the Income Statement (before PBT). This is used for cross-checking.
+8. Overhead MUST be a catch-all: include ALL operating expenses that are NOT payroll, marketing, R&D, D&A, or interest. This includes items like:
+   subscriptions, merchant fees, bad debts, bank fees, consulting, donations, entertainment, insurance, utilities, motor vehicle, office, printing, rates, rent, repairs, software, telephone, travel, and ANY other expense line items.
+9. EVERY expense on the income statement must be classified into exactly one of: payroll, marketing, rnd, overhead, depAmort, interestExpense. Nothing should be left out.
+
+VERIFICATION REQUIREMENT:
+After classifying, compute: payroll + marketing + rnd + overhead + depAmort + interestExpense.
+This MUST equal totalExpensesStated. If it doesn't, add the difference to overhead.
+
+Return ONLY valid JSON (no markdown, no extra text):
+
+{
+  "period": "e.g. FY2024, Year ended 30 Jun 2024",
+  "currency": "AUD or USD etc",
+  "summary": "2-3 sentence P&L executive summary",
+  "statedNPAT": <EXACT Net Profit After Tax from the Income Statement>,
+  "statedPBT": <EXACT Profit Before Tax from the Income Statement>,
+  "statedClosingCash": <closing cash from Balance Sheet, or 0>,
+  "totalExpensesStated": <EXACT Total Expenses figure from Income Statement>,
+  "financials": {
+    "revenue": <Total Sales from Trading Statement — POSITIVE>,
+    "cogs": <Total Cost of Sales from Trading Statement — POSITIVE>,
+    "payroll": <SUM of wages, salaries, superannuation, annual leave, long service leave, workcover, staff training, staff amenities, recruitment — POSITIVE>,
+    "marketing": <advertising, marketing — POSITIVE>,
+    "rnd": <R&D — POSITIVE, 0 if none>,
+    "overhead": <ALL remaining opex: consulting, rent, insurance, subscriptions, software, merchant fees, bad debts, bank fees, donations, entertainment, utilities, motor vehicle, office, printing, rates, repairs, telephone, travel, AND any other line items not classified above — POSITIVE>,
+    "otherOperatingIncome": <other revenue from Trading that is NOT interest income>,
+    "depAmort": <depreciation + amortisation — POSITIVE>,
+    "interestIncome": <interest received — POSITIVE, SEPARATE from other income>,
+    "interestExpense": <interest paid — POSITIVE>,
+    "taxAmount": <ACTUAL income tax expense — POSITIVE>,
+    "capex": <capital expenditure from cash flow or depreciation schedule, or 0 — POSITIVE>,
+    "workingCapital": <change in working capital — positive=outflow, or 0>,
+    "cashOpening": <opening cash balance, or 0>,
+    "closingCash": <closing cash from Balance Sheet>,
+    "dividendsPaid": <dividends from Appropriation Statement — POSITIVE, or 0>,
+    "loanRepayments": <net loan repayments — POSITIVE, or 0>,
+    "otherCashItems": <other investing/financing flows — positive=outflow, or 0>
+  },
+  "classification": [
+    {"lever":"Revenue","accounts":["exact line item names"],"total":<number>},
+    {"lever":"COGS / Cost of Sales","accounts":["names"],"total":<number>},
+    {"lever":"Payroll","accounts":["names with amounts"],"total":<number>},
+    {"lever":"Marketing","accounts":["names"],"total":<number>},
+    {"lever":"R&D","accounts":["names"],"total":<number>},
+    {"lever":"G&A / Overhead","accounts":["ALL remaining expense names"],"total":<number>},
+    {"lever":"Depreciation & Amort.","accounts":["names"],"total":<number>},
+    {"lever":"Interest Income","accounts":["names"],"total":<number>},
+    {"lever":"Interest Expense","accounts":["names"],"total":<number>},
+    {"lever":"Tax","accounts":["names"],"total":<number>},
+    {"lever":"CapEx","accounts":["names"],"total":<number>},
+    {"lever":"Working Capital","accounts":["names"],"total":<number>},
+    {"lever":"Dividends & Financing","accounts":["names"],"total":<number>}
+  ],
+  "expenseVerification": {
+    "payroll": <number>,
+    "marketing": <number>,
+    "rnd": <number>,
+    "overhead": <number>,
+    "depAmort": <number>,
+    "interestExpense": <number>,
+    "classifiedTotal": <sum of above>,
+    "statedTotal": <totalExpensesStated>,
+    "difference": <classifiedTotal minus statedTotal — should be 0>
+  }
+}`;
+}
+
+function mapAIResponse(p){
+  const f=p.financials||{};
+  return {
+    revenue:Math.abs(f.revenue||0), cogs:Math.abs(f.cogs||0),
+    payroll:Math.abs(f.payroll||0), marketing:Math.abs(f.marketing||0),
+    rnd:Math.abs(f.rnd||0), overhead:Math.abs(f.overhead||0),
+    otherOperatingIncome:f.otherOperatingIncome||0,
+    depAmort:Math.abs(f.depAmort||0),
+    interestIncome:Math.abs(f.interestIncome||0), interestExpense:Math.abs(f.interestExpense||0),
+    taxAmount:Math.abs(f.taxAmount||0),
+    capex:Math.abs(f.capex||0), workingCapital:f.workingCapital||0,
+    cashOpening:f.cashOpening||0, closingCash:f.closingCash||0,
+    dividendsPaid:Math.abs(f.dividendsPaid||0), loanRepayments:Math.abs(f.loanRepayments||0),
+    otherCashItems:f.otherCashItems||0,
+    statedNPAT:p.statedNPAT??null, statedClosingCash:p.statedClosingCash??null,
+    totalExpensesStated:p.totalExpensesStated??null,
+  };
+}
+
+function setStep(n){for(let i=1;i<=4;i++){const el=document.getElementById('step'+i);el.classList.remove('active','done');if(i<n)el.classList.add('done');else if(i===n)el.classList.add('active')}document.getElementById('aiStatusText').textContent={1:'Reading PDF…',2:'AI extracting P&L line items…',3:'Classifying & cross-checking totals…',4:'Reconciling NPAT & cash…'}[n]||''}
+function resetSteps(){for(let i=1;i<=4;i++)document.getElementById('step'+i).classList.remove('active','done')}
+function delay(ms){return new Promise(r=>setTimeout(r,ms))}
+
+// ═══════════════════════════════════════
+//  CSV NORMALISER
+// ═══════════════════════════════════════
+function csvToFinancials(rows){
+  const fin={},mapping={revenue:['revenue','total revenue','net revenue','sales','total sales','turnover'],cogs:['cogs','cost of goods sold','cost of sales','cost of revenue','direct costs'],payroll:['payroll','salaries','wages','personnel','staff costs','employee costs','compensation'],marketing:['marketing','advertising','ads','sales & marketing'],rnd:['r&d','research','research and development'],overhead:['overhead','g&a','general and administrative','admin','sga','sg&a','other opex','operating expenses','rent','utilities'],depAmort:['depreciation','amortization','depreciation & amortization','d&a'],taxAmount:['tax','taxes','income tax','tax expense'],capex:['capex','capital expenditure'],workingCapital:['working capital change','change in working capital'],cashOpening:['opening cash','beginning cash'],interestExpense:['interest expense','finance costs'],interestIncome:['interest income','interest received'],otherOperatingIncome:['other income','other revenue','sundry income'],closingCash:['closing cash','ending cash'],dividendsPaid:['dividends','dividends paid'],loanRepayments:['loan repayment','loan repayments']};
+  const normalize=s=>s?.toString().toLowerCase().replace(/[^a-z0-9& ]/g,'').trim();
+  if(!rows.length)throw new Error('Empty');
+  const cols=Object.keys(rows[0]);let labelCol=null,valCol=null;
+  for(const c of cols){const vals=rows.map(r=>r[c]);const nc=vals.filter(v=>typeof v==='number'||(!isNaN(parseFloat(v))&&v!==null&&v!=='')).length;if(nc>rows.length*.5&&!valCol)valCol=c;else if(!labelCol)labelCol=c}
+  if(!labelCol)labelCol=cols[0];if(!valCol)valCol=cols[1]||cols[0];
+  rows.forEach(r=>{const l=normalize(r[labelCol]);let v=parseFloat(r[valCol]);if(isNaN(v))v=0;for(const[k,syns]of Object.entries(mapping)){if(syns.some(s=>l===s||l?.includes(s)))fin[k]=v}});
+  return fin;
+}
+
+// ═══════════════════════════════════════
+//  INGEST — WITH AUTO-RECONCILIATION
+// ═══════════════════════════════════════
+function ingestData(raw){
+  baseData = {
+    revenue:Math.abs(raw.revenue||0), cogs:Math.abs(raw.cogs||0),
+    payroll:Math.abs(raw.payroll||0), marketing:Math.abs(raw.marketing||0),
+    rnd:Math.abs(raw.rnd||0), overhead:Math.abs(raw.overhead||0),
+    otherOperatingIncome:raw.otherOperatingIncome||0,
+    depAmort:Math.abs(raw.depAmort||0),
+    interestIncome:Math.abs(raw.interestIncome||0), interestExpense:Math.abs(raw.interestExpense||0),
+    taxAmount:Math.abs(raw.taxAmount||0),
+    capex:Math.abs(raw.capex||0), workingCapital:raw.workingCapital||0,
+    cashOpening:raw.cashOpening||0, closingCash:raw.closingCash||0,
+    dividendsPaid:Math.abs(raw.dividendsPaid||0), loanRepayments:Math.abs(raw.loanRepayments||0),
+    otherCashItems:raw.otherCashItems||0,
+    statedNPAT:raw.statedNPAT??null, statedClosingCash:raw.statedClosingCash??null,
+    totalExpensesStated:raw.totalExpensesStated??null,
+    unclassifiedExpenses:0, // will be computed below
+  };
+  if(!baseData.revenue)baseData.revenue=1000000;
+
+  // ── AUTO-RECONCILIATION ──
+  // Calculate NPAT from classified components
+  const gp = baseData.revenue - baseData.cogs;
+  const classifiedOpex = baseData.payroll + baseData.marketing + baseData.rnd + baseData.overhead;
+  const ebitda = gp - classifiedOpex + baseData.otherOperatingIncome;
+  const ebit = ebitda - baseData.depAmort;
+  const ebt = ebit + baseData.interestIncome - baseData.interestExpense;
+  const calcNpat = ebt - baseData.taxAmount;
+
+  // If statedNPAT is provided, compute the gap
+  if(baseData.statedNPAT !== null && baseData.statedNPAT !== undefined){
+    const npatGap = calcNpat - baseData.statedNPAT;
+    if(Math.abs(npatGap) > 0.5){
+      // Gap represents expenses that were not classified into any bucket
+      // Positive gap = we calculated higher NPAT = we're MISSING expenses
+      baseData.unclassifiedExpenses = npatGap;
+      console.log(`[RECON] NPAT gap of $${npatGap.toLocaleString()} detected. Captured as unclassified expenses.`);
+    }
+  }
+
+  // Also cross-check against totalExpensesStated if available
+  if(baseData.totalExpensesStated !== null){
+    const classifiedTotalExp = classifiedOpex + baseData.depAmort + baseData.interestExpense;
+    const expGap = baseData.totalExpensesStated - classifiedTotalExp;
+    if(Math.abs(expGap) > 0.5 && Math.abs(baseData.unclassifiedExpenses) < 0.5){
+      // Expense total cross-check reveals missing items
+      baseData.unclassifiedExpenses = expGap;
+      console.log(`[RECON] Expense gap of $${expGap.toLocaleString()} detected via total expenses cross-check.`);
+    }
+  }
+
+  // Cash reconciliation
+  const reconNpat = calcNpat - baseData.unclassifiedExpenses; // = statedNPAT
+  const fcf = reconNpat + baseData.depAmort - baseData.capex - baseData.workingCapital;
+  const knownFinancing = baseData.dividendsPaid + baseData.loanRepayments + baseData.otherCashItems;
+  const impliedClosing = baseData.cashOpening + fcf - knownFinancing;
+
+  if(baseData.statedClosingCash && baseData.cashOpening){
+    baseData.unreconciledCashAdj = baseData.statedClosingCash - impliedClosing;
+  } else {
+    baseData.unreconciledCashAdj = 0;
+  }
+
+  buildDashboard();
+  resetSliders();
+  renderSliders();
+  recalculate();
+}
+
+// ═══════════════════════════════════════
+//  SLIDERS
+// ═══════════════════════════════════════
+function renderSliders(){
+  const container=document.getElementById('slidersContainer');
+  const cats={revenue:'Revenue Levers',costs:'Cost Levers',noncash:'Non-Cash Items',tax:'Tax',cash:'Cash Flow Adjustments'};
+  let html='',cur='';
+  SLIDER_DEFS.forEach(s=>{if(s.category!==cur){cur=s.category;html+=`<div class="slider-section-title">${cats[cur]}</div>`}const val=sliderVals[s.id];html+=`<div class="slider-group"><div class="slider-label"><span>${s.label}</span><span class="slider-value" id="val_${s.id}">${fmtSV(val,s.unit)}</span></div><input type="range" id="slider_${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${val}" oninput="onSlider('${s.id}',this.value,'${s.unit}')"><div class="slider-range-labels"><span>${s.min}${s.unit==='pp'?'pp':'%'}</span><span>${s.max}${s.unit==='pp'?'pp':'%'}</span></div></div>`});
+  container.innerHTML=html;
+}
+function fmtSV(v,u){return `${v>0?'+':''}${v}${u==='pp'?'pp':'%'}`}
+function onSlider(id,val,unit){val=parseFloat(val);sliderVals[id]=val;const el=document.getElementById('val_'+id);el.textContent=fmtSV(val,unit);el.className='slider-value'+(val>0?' positive':val<0?' negative':'');recalculate()}
+function resetSliders(){SLIDER_DEFS.forEach(s=>sliderVals[s.id]=s.default);SLIDER_DEFS.forEach(s=>{const el=document.getElementById('slider_'+s.id);if(el){el.value=s.default;onSlider(s.id,s.default,s.unit)}});if(baseData&&document.getElementById('compTableBody'))recalculate()}
+
+// ═══════════════════════════════════════
+//  CALCULATIONS — WITH UNCLASSIFIED
+// ═══════════════════════════════════════
+function calcScenario(base, sl){
+  const a=p=>1+p/100;
+  const revenue     = base.revenue * a(sl.revenueGrowth);
+  const cogs        = base.cogs * a(sl.cogsRatio);
+  const grossProfit = revenue - cogs;
+
+  const payroll     = base.payroll * a(sl.payroll);
+  const marketing   = base.marketing * a(sl.marketing);
+  const rnd         = base.rnd * a(sl.rnd);
+  const overhead    = base.overhead * a(sl.overhead);
+  // Unclassified expenses scale with overhead slider (best proxy)
+  const unclassified = base.unclassifiedExpenses * a(sl.overhead);
+  const totalOpex   = payroll + marketing + rnd + overhead + unclassified;
+  const otherOpIncome = base.otherOperatingIncome;
+
+  const ebitda      = grossProfit - totalOpex + otherOpIncome;
+  const depAmort    = base.depAmort * a(sl.depAmort);
+  const ebit        = ebitda - depAmort;
+
+  const interestIncome  = base.interestIncome;
+  const interestExpense = base.interestExpense;
+  const ebt = ebit + interestIncome - interestExpense;
+
+  const tax  = Math.max(0, base.taxAmount * a(sl.taxRate));
+  const npat = ebt - tax;
+
+  const capex          = base.capex * a(sl.capex);
+  const workingCapital = base.workingCapital * a(sl.wc);
+  const fcf = npat + depAmort - capex - workingCapital;
+
+  const cashOpening       = base.cashOpening;
+  const dividendsPaid     = base.dividendsPaid;
+  const loanRepayments    = base.loanRepayments;
+  const otherCashItems    = base.otherCashItems;
+  const unreconciledCashAdj = base.unreconciledCashAdj||0;
+  const totalFinancingAdj = dividendsPaid + loanRepayments + otherCashItems;
+  const cashClosing       = cashOpening + fcf - totalFinancingAdj + unreconciledCashAdj;
+
+  const netMargin      = revenue ? npat/revenue*100 : 0;
+  const grossMarginPct = revenue ? grossProfit/revenue*100 : 0;
+  const effTaxRate     = ebt>0 ? tax/ebt*100 : 0;
+  const cashRunway     = (npat<0&&cashClosing>0) ? cashClosing/Math.abs(npat/12) : npat>=0 ? 999 : 0;
+
+  return {
+    revenue,cogs,grossProfit,payroll,marketing,rnd,overhead,unclassified,totalOpex,
+    otherOpIncome,ebitda,depAmort,ebit,interestIncome,interestExpense,ebt,
+    tax,npat,capex,workingCapital,fcf,
+    cashOpening,dividendsPaid,loanRepayments,otherCashItems,unreconciledCashAdj,
+    totalFinancingAdj,cashClosing,
+    netMargin,grossMarginPct,effTaxRate,cashRunway
+  };
+}
+
+function calcBase(){return calcScenario(baseData,Object.fromEntries(SLIDER_DEFS.map(s=>[s.id,0])))}
+
+function recalculate(){
+  if(!baseData||!document.getElementById('compTableBody'))return;
+  const orig=calcBase(),live=calcScenario(baseData,sliderVals);
+  updateCashCards(orig,live);updateWaterfall(live);updateGauge(live);updateTable(orig,live);updateReconChecks(orig);
+}
+
+// ═══════════════════════════════════════
+//  FORMATTING
+// ═══════════════════════════════════════
+function fmt(n){const s=n<0?'-':'';const a=Math.abs(n);if(a>=1e9)return s+(a/1e9).toFixed(2)+'B';if(a>=1e6)return s+(a/1e6).toFixed(2)+'M';if(a>=1e3)return s+(a/1e3).toFixed(1)+'K';return s+a.toFixed(0)}
+function fmtFull(n){return n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})}
+function deltaHtml(o,l){const d=l-o;if(Math.abs(d)<.5)return'<span class="delta-neutral">—</span>';const pct=o?((d/Math.abs(o))*100).toFixed(1):'∞';const cls=d>0?'delta-pos':'delta-neg';const arr=d>0?'▲':'▼';return`<span class="${cls}">${arr} $${fmt(Math.abs(d))} (${d>0?'+':''}${pct}%)</span>`}
+
+// ═══════════════════════════════════════
+//  BUILD DASHBOARD
+// ═══════════════════════════════════════
+function buildDashboard(){
+  document.getElementById('emptyState').style.display='none';
+  const dash=document.getElementById('dashboard');dash.style.display='block';
+
+  let aiHTML='';
+  if(aiClassification){
+    const items=(aiClassification.classification||[]).filter(c=>c.total>0||(c.accounts&&c.accounts.length>0)).map(c=>`<div class="ai-class-item"><div class="aci-lever">${c.lever}</div><div class="aci-accounts">${(c.accounts||[]).join(', ')||'Not found'}</div><div class="aci-value">${c.total?'$'+fmt(Math.abs(c.total)):'—'}</div></div>`).join('');
+    aiHTML=`<div class="ai-summary-panel animate-in"><div class="ai-summary-header"><span class="ai-badge">AI Extracted</span><span class="ai-summary-title">${aiClassification.period||'Latest Period'} · ${aiClassification.currency||'USD'}</span></div><div class="ai-summary-text">${aiClassification.summary||''}</div><div class="ai-classification-grid">${items}</div></div>`;
+  }
+  const periodBadge=aiClassification?`<span class="badge ai-parsed">✦ AI Parsed${aiClassification.period?' · '+aiClassification.period:''}</span>`:'';
+
+  dash.innerHTML=`
+    <div class="top-bar animate-in"><h2>Financial Scenario Dashboard</h2><div class="badge-row"><span class="badge live">● LIVE</span>${periodBadge}<span class="badge">FY Projection</span></div></div>
+    ${aiHTML}
+    <div class="recon-panel animate-in delay-1" id="reconPanel"></div>
+    <div class="cash-cards">
+      <div class="cash-card highlight-green animate-in delay-1"><div class="card-label">Opening Cash</div><div class="card-value" id="cardOpeningVal">—</div></div>
+      <div class="cash-card highlight-blue animate-in delay-2"><div class="card-label">Closing Cash</div><div class="card-value" id="cardClosingVal">—</div><div class="card-delta" id="cardClosingDelta"></div></div>
+      <div class="cash-card highlight-amber animate-in delay-3"><div class="card-label">Free Cash Flow</div><div class="card-value" id="cardFCFVal">—</div><div class="card-delta" id="cardFCFDelta"></div></div>
+      <div class="cash-card highlight-purple animate-in delay-4"><div class="card-label">Net Profit After Tax</div><div class="card-value" id="cardNetVal">—</div><div class="card-delta" id="cardNetDelta"></div></div>
+    </div>
+    <div class="charts-row">
+      <div class="chart-panel animate-in delay-2"><div class="chart-panel-title">Revenue → Free Cash Flow Bridge</div><div class="chart-panel-sub">Waterfall: Revenue through P&L to FCF</div><div class="waterfall-container"><canvas id="waterfallCanvas"></canvas></div></div>
+      <div class="chart-panel animate-in delay-3"><div class="chart-panel-title">Net Margin Gauge</div><div class="chart-panel-sub">Profitability health indicator</div><div class="gauge-container"><canvas id="gaugeCanvas"></canvas><div class="gauge-center-text"><div class="gauge-val" id="gaugeValue">—</div><div class="gauge-label">Net Margin</div></div></div><div class="gauge-meta"><div class="gauge-meta-item"><div class="gm-label">Gross Margin</div><div class="gm-value" id="gmGross">—</div></div><div class="gauge-meta-item"><div class="gm-label">Cash Runway</div><div class="gm-value" id="gmRunway">—</div></div><div class="gauge-meta-item"><div class="gm-label">EBITDA</div><div class="gm-value" id="gmEbitda">—</div></div><div class="gauge-meta-item"><div class="gm-label">Eff. Tax Rate</div><div class="gm-value" id="gmTax">—</div></div></div></div>
+    </div>
+    <div class="table-panel animate-in delay-4"><div class="table-panel-header"><div class="table-panel-title">Original Report vs Live Scenario</div></div><div class="table-scroll"><table><thead><tr><th style="min-width:220px">Line Item</th><th style="min-width:130px">Original</th><th style="min-width:130px">Live Scenario</th><th style="min-width:180px">Variance</th></tr></thead><tbody id="compTableBody"></tbody></table></div></div>`;
+  initCharts();
+}
+
+// ═══════════════════════════════════════
+//  RECONCILIATION CHECKS
+// ═══════════════════════════════════════
+function updateReconChecks(orig){
+  const panel=document.getElementById('reconPanel');if(!panel)return;
+  const checks=[];
+
+  // 1: NPAT reconciliation
+  if(baseData.statedNPAT!==null&&baseData.statedNPAT!==undefined){
+    const diff=Math.abs(orig.npat-baseData.statedNPAT);
+    const pct=baseData.statedNPAT?(diff/Math.abs(baseData.statedNPAT)*100):0;
+    const status=pct<1?'pass':pct<5?'warn':'fail';
+    const autoFixed=Math.abs(baseData.unclassifiedExpenses)>0.5;
+    const label=status==='pass'?(autoFixed?'✓ Auto-Reconciled':'✓ Reconciled'):status==='warn'?'⚠ Minor Variance':'✗ Variance';
+    let detail=`Stated NPAT: <span>${fmtFull(baseData.statedNPAT)}</span> · Calculated: <span>${fmtFull(orig.npat)}</span> · Diff: <span>${fmtFull(orig.npat-baseData.statedNPAT)}</span>`;
+    if(autoFixed) detail+=` · Unclassified expenses of <span>${fmtFull(baseData.unclassifiedExpenses)}</span> auto-captured`;
+    checks.push({name:'NPAT Reconciliation',status,label,detail});
+  }
+
+  // 2: Total expenses cross-check
+  if(baseData.totalExpensesStated!==null){
+    const classifiedExp=baseData.payroll+baseData.marketing+baseData.rnd+baseData.overhead+baseData.unclassifiedExpenses+baseData.depAmort+baseData.interestExpense;
+    const diff=Math.abs(classifiedExp-baseData.totalExpensesStated);
+    const pct=baseData.totalExpensesStated?(diff/baseData.totalExpensesStated*100):0;
+    const status=pct<1?'pass':pct<5?'warn':'fail';
+    checks.push({name:'Total Expenses Cross-Check',status,label:status==='pass'?'✓ Verified':status==='warn'?'⚠ Close':'✗ Gap',detail:`Stated total: <span>${fmtFull(baseData.totalExpensesStated)}</span> · Classified: <span>${fmtFull(classifiedExp)}</span> · Diff: <span>${fmtFull(classifiedExp-baseData.totalExpensesStated)}</span>`});
+  }
+
+  // 3: Closing cash
+  if(baseData.statedClosingCash!==null&&baseData.statedClosingCash!==undefined&&baseData.statedClosingCash!==0){
+    const diff=Math.abs(orig.cashClosing-baseData.statedClosingCash);
+    const pct=baseData.statedClosingCash?(diff/Math.abs(baseData.statedClosingCash)*100):0;
+    const status=pct<1?'pass':pct<5?'warn':'fail';
+    const adjNote=baseData.unreconciledCashAdj?` · Cash adj: <span>${fmtFull(baseData.unreconciledCashAdj)}</span>`:'';
+    checks.push({name:'Closing Cash Reconciliation',status,label:status==='pass'?'✓ Reconciled':status==='warn'?'⚠ Close':'✗ Variance',detail:`Stated: <span>${fmtFull(baseData.statedClosingCash)}</span> · Model: <span>${fmtFull(orig.cashClosing)}</span>${adjNote}`});
+  }
+
+  // 4: Gross margin health
+  checks.push({name:'Gross Margin Health',status:orig.grossMarginPct>30?'pass':orig.grossMarginPct>10?'warn':'fail',label:orig.grossMarginPct>30?'✓ Healthy':orig.grossMarginPct>10?'⚠ Low':'✗ Critical',detail:`Gross Profit: <span>${fmtFull(orig.grossProfit)}</span> · Margin: <span>${orig.grossMarginPct.toFixed(1)}%</span>`});
+
+  if(!checks.length){panel.style.display='none';return}
+  panel.style.display='';
+  panel.innerHTML=`<div class="recon-title">🔍 Reconciliation Checks</div><div class="recon-grid">${checks.map(c=>`<div class="recon-check ${c.status}"><div class="rc-header"><span class="rc-name">${c.name}</span><span class="rc-status">${c.label}</span></div><div class="rc-detail">${c.detail}</div></div>`).join('')}</div>`;
+}
+
+// ═══════════════════════════════════════
+//  UPDATE FUNCTIONS
+// ═══════════════════════════════════════
+function updateCashCards(orig,live){
+  document.getElementById('cardOpeningVal').textContent='$'+fmt(live.cashOpening);
+  document.getElementById('cardClosingVal').textContent='$'+fmt(live.cashClosing);
+  const cd=document.getElementById('cardClosingDelta');const closD=live.cashClosing-orig.cashClosing;
+  cd.textContent=`${closD>=0?'▲':'▼'} $${fmt(Math.abs(closD))} vs original`;cd.className='card-delta '+(closD>=0?'positive':'negative');
+  document.getElementById('cardFCFVal').textContent='$'+fmt(live.fcf);
+  const fd=document.getElementById('cardFCFDelta');const fcfD=live.fcf-orig.fcf;
+  fd.textContent=`${fcfD>=0?'▲':'▼'} $${fmt(Math.abs(fcfD))} vs original`;fd.className='card-delta '+(fcfD>=0?'positive':'negative');
+  document.getElementById('cardNetVal').textContent='$'+fmt(live.npat);
+  const nd=document.getElementById('cardNetDelta');const netD=live.npat-orig.npat;
+  nd.textContent=`${netD>=0?'▲':'▼'} $${fmt(Math.abs(netD))} vs original`;nd.className='card-delta '+(netD>=0?'positive':'negative');
+}
+
+function updateTable(orig,live){
+  const rows=[
+    {label:'Revenue',o:orig.revenue,l:live.revenue},
+    {label:'Cost of Goods Sold',o:-orig.cogs,l:-live.cogs},
+    {label:'Gross Profit',o:orig.grossProfit,l:live.grossProfit,total:true},
+    {label:'',section:true},
+    {label:'Payroll',o:-orig.payroll,l:-live.payroll},
+    {label:'Marketing',o:-orig.marketing,l:-live.marketing},
+    {label:'R&D',o:-orig.rnd,l:-live.rnd},
+    {label:'G&A / Overhead',o:-orig.overhead,l:-live.overhead},
+  ];
+  // Show unclassified expenses if they exist
+  if(Math.abs(orig.unclassified)>0.5){
+    rows.push({label:'Other Expenses (auto-reconciled)',o:-orig.unclassified,l:-live.unclassified,adj:true});
+  }
+  rows.push(
+    {label:'Other Operating Income',o:orig.otherOpIncome,l:live.otherOpIncome},
+    {label:'EBITDA',o:orig.ebitda,l:live.ebitda,total:true},
+    {label:'Depreciation & Amort.',o:-orig.depAmort,l:-live.depAmort},
+    {label:'EBIT (Operating Profit)',o:orig.ebit,l:live.ebit,total:true},
+    {label:'',section:true},
+    {label:'Interest Income',o:orig.interestIncome,l:live.interestIncome},
+    {label:'Interest Expense',o:-orig.interestExpense,l:-live.interestExpense},
+    {label:'Profit Before Tax (EBT)',o:orig.ebt,l:live.ebt,total:true},
+    {label:'Income Tax Expense',o:-orig.tax,l:-live.tax},
+    {label:'Net Profit After Tax',o:orig.npat,l:live.npat,total:true},
+    {label:'',section:true},
+    {label:'— NPAT to FCF Bridge —',section:true},
+    {label:'Add Back: D&A',o:orig.depAmort,l:live.depAmort},
+    {label:'Less: CapEx',o:-orig.capex,l:-live.capex},
+    {label:'Less: Working Capital Δ',o:-orig.workingCapital,l:-live.workingCapital},
+    {label:'Free Cash Flow',o:orig.fcf,l:live.fcf,total:true},
+    {label:'',section:true},
+    {label:'— Cash Reconciliation —',section:true},
+    {label:'Opening Cash',o:orig.cashOpening,l:live.cashOpening},
+    {label:'Free Cash Flow',o:orig.fcf,l:live.fcf},
+  );
+  if(orig.dividendsPaid) rows.push({label:'Less: Dividends Paid',o:-orig.dividendsPaid,l:-live.dividendsPaid});
+  if(orig.loanRepayments) rows.push({label:'Less: Loan Repayments',o:-orig.loanRepayments,l:-live.loanRepayments});
+  if(orig.otherCashItems) rows.push({label:'Less: Other Financing',o:-orig.otherCashItems,l:-live.otherCashItems});
+  if(Math.abs(orig.unreconciledCashAdj)>0.5) rows.push({label:'Other Cash Adjustments',o:orig.unreconciledCashAdj,l:live.unreconciledCashAdj,adj:true});
+  rows.push({label:'Closing Cash',o:orig.cashClosing,l:live.cashClosing,total:true});
+
+  document.getElementById('compTableBody').innerHTML=rows.map(r=>{
+    if(r.section)return`<tr class="row-section"><td colspan="4">${r.label}</td></tr>`;
+    const cls=r.total?'row-total':r.adj?'row-adj':'';
+    return`<tr class="${cls}"><td>${r.label}</td><td>${fmtFull(r.o)}</td><td>${fmtFull(r.l)}</td><td>${deltaHtml(r.o,r.l)}</td></tr>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════
+function initCharts(){
+  waterfallChart=new Chart(document.getElementById('waterfallCanvas').getContext('2d'),{type:'bar',data:{labels:[],datasets:[{label:'Invisible',data:[],backgroundColor:'transparent',borderWidth:0,barPercentage:.55},{label:'Positive',data:[],backgroundColor:'#10b981',borderRadius:4,barPercentage:.55},{label:'Negative',data:[],backgroundColor:'#ef4444',borderRadius:4,barPercentage:.55},{label:'Total',data:[],backgroundColor:'#3b82f6',borderRadius:4,barPercentage:.55}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.datasetIndex===0?null:'$'+fmt(ctx.raw)},backgroundColor:'#1e293b',titleColor:'#f1f5f9',bodyColor:'#94a3b8',borderColor:'#334155',borderWidth:1,cornerRadius:6,padding:10}},scales:{x:{stacked:true,grid:{display:false},ticks:{color:'#64748b',font:{family:'DM Sans',size:9},maxRotation:50},border:{color:'#1e293b'}},y:{stacked:true,grid:{color:'rgba(30,41,59,.5)'},ticks:{color:'#64748b',font:{family:'JetBrains Mono',size:10},callback:v=>'$'+fmt(v)},border:{display:false}}}}});
+  gaugeChart=new Chart(document.getElementById('gaugeCanvas').getContext('2d'),{type:'doughnut',data:{datasets:[{data:[0,100],backgroundColor:['#3b82f6','#1e293b'],borderWidth:0,circumference:270,rotation:225,cutout:'78%',borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{enabled:false}}}});
+}
+
+function updateWaterfall(s){
+  if(!waterfallChart)return;
+  const items=[
+    {label:'Revenue',value:s.revenue,type:'total'},
+    {label:'COGS',value:-s.cogs,type:'delta'},
+    {label:'Payroll',value:-s.payroll,type:'delta'},
+    {label:'Marketing',value:-s.marketing,type:'delta'},
+    {label:'R&D',value:-s.rnd,type:'delta'},
+    {label:'Overhead',value:-s.overhead,type:'delta'},
+  ];
+  if(Math.abs(s.unclassified)>0.5) items.push({label:'Other Exp.',value:-s.unclassified,type:'delta'});
+  if(Math.abs(s.otherOpIncome)>0.5) items.push({label:'Other Inc.',value:s.otherOpIncome,type:'delta'});
+  items.push(
+    {label:'D&A',value:-s.depAmort,type:'delta'},
+    {label:'EBIT',value:s.ebit,type:'subtotal'},
+    {label:'Int. Inc.',value:s.interestIncome,type:'delta'},
+    {label:'Int. Exp.',value:-s.interestExpense,type:'delta'},
+    {label:'Tax',value:-s.tax,type:'delta'},
+    {label:'NPAT',value:s.npat,type:'subtotal'},
+    {label:'+D&A',value:s.depAmort,type:'delta'},
+    {label:'−CapEx',value:-s.capex,type:'delta'},
+    {label:'−WC Δ',value:-s.workingCapital,type:'delta'},
+    {label:'FCF',value:s.fcf,type:'total'},
+  );
+  const labels=[],inv=[],pos=[],neg=[],tot=[];let run=0;
+  items.forEach(it=>{labels.push(it.label);if(it.type==='total'||it.type==='subtotal'){inv.push(0);pos.push(0);neg.push(0);tot.push(it.value);run=it.value}else{const base=it.value>=0?run:run+it.value;inv.push(Math.max(0,base));pos.push(it.value>=0?it.value:0);neg.push(it.value<0?Math.abs(it.value):0);tot.push(0);run+=it.value}});
+  waterfallChart.data.labels=labels;waterfallChart.data.datasets[0].data=inv;waterfallChart.data.datasets[1].data=pos;waterfallChart.data.datasets[2].data=neg;waterfallChart.data.datasets[3].data=tot;waterfallChart.update('none');
+}
+
+function updateGauge(s){
+  if(!gaugeChart)return;
+  const m=s.netMargin,c=Math.max(-50,Math.min(50,m)),n=((c+50)/100)*100;
+  let col;if(m>=15)col='#10b981';else if(m>=5)col='#f59e0b';else if(m>=0)col='#f97316';else col='#ef4444';
+  gaugeChart.data.datasets[0].data=[n,100-n];gaugeChart.data.datasets[0].backgroundColor=[col,'#1e293b'];gaugeChart.update('none');
+  document.getElementById('gaugeValue').textContent=m.toFixed(1)+'%';document.getElementById('gaugeValue').style.color=col;
+  document.getElementById('gmGross').textContent=s.grossMarginPct.toFixed(1)+'%';document.getElementById('gmEbitda').textContent='$'+fmt(s.ebitda);
+  document.getElementById('gmTax').textContent=s.effTaxRate.toFixed(1)+'%';
+  const rw=s.cashRunway;document.getElementById('gmRunway').textContent=rw>=999?'Profitable':rw<=0?'Depleted':Math.round(rw)+' months';
+}
+
+// ═══════════════════════════════════════
+//  SAMPLE DATA — ExampleCo Pty Ltd FY2024
+// ═══════════════════════════════════════
+function loadSampleData(){
+  aiClassification={
+    period:'Year ended 30 June 2024',currency:'AUD',
+    summary:'ExampleCo achieved $1.20M in sales with a 96% gross margin. Total expenses of $890.4K produced PBT of $264.6K and NPAT of $198.5K after $66.2K tax. Closing cash of $90K on the balance sheet.',
+    classification:[
+      {lever:'Revenue',accounts:['Sales $1,200,000','Other revenue $3,000'],total:1203000},
+      {lever:'COGS / Cost of Sales',accounts:['Contractors (non salary) $35,000','Cost of Goods Sold $15,000'],total:50000},
+      {lever:'Payroll',accounts:['Wages and salaries $520,000','Superannuation $60,000','Annual leave $40,000','Workcover $1,200','Staff training $1,200','Staff amenities $800','Recruitment costs $2,500'],total:625700},
+      {lever:'Marketing',accounts:['Advertising and marketing $80,000'],total:80000},
+      {lever:'R&D',accounts:[],total:0},
+      {lever:'G&A / Overhead',accounts:['Rent $45,000','Subscriptions $35,000','Consulting and accounting $28,000','Software $18,000','Merchant fees $12,000','Office expenses $8,000','Insurance $6,500','Entertainment $4,000','Telephone and internet $4,000','Travel and accommodation $3,500','Rates and taxes $3,000','Bad debts $2,000','Donations $2,000','Motor vehicle expenses $1,500','Light, power, heating $1,200','Bank fees $1,200','Repairs and maintenance $1,000','Printing and stationery $300'],total:176200},
+      {lever:'Depreciation & Amort.',accounts:['Depreciation $6,000','Amortisation $1,500'],total:7500},
+      {lever:'Interest Income',accounts:['Interest income $2,000'],total:2000},
+      {lever:'Interest Expense',accounts:['Interest expense $1,000'],total:1000},
+      {lever:'Tax',accounts:['Income Tax Expense $66,150'],total:66150},
+      {lever:'CapEx',accounts:['Computer Equipment $10,000','Office Equipment $5,000'],total:15000},
+      {lever:'Working Capital',accounts:['Increase in receivables −$10,000','ATO ICA −$5,000','Increase in payables +$20,000','GST increase +$10,000','ATO tax decrease −$5,275'],total:-9725},
+      {lever:'Dividends & Financing',accounts:['Dividends paid $40,000','Loans to related entities $90,000'],total:130000},
+    ]
+  };
+  ingestData({
+    revenue:1203000, cogs:50000,
+    payroll:625700, marketing:80000, rnd:0, overhead:176200,
+    otherOperatingIncome:0,
+    depAmort:7500,
+    interestIncome:2000, interestExpense:1000,
+    taxAmount:66150,
+    capex:15000, workingCapital:-9725,
+    cashOpening:80000, closingCash:90000,
+    dividendsPaid:40000, loanRepayments:0, otherCashItems:90000,
+    statedNPAT:198450, statedClosingCash:90000,
+    totalExpensesStated:890400,
+  });
+  uploadZone.classList.add('loaded');
+  uploadZone.querySelector('.upload-text').textContent='ExampleCo Pty Ltd';
+  uploadZone.querySelector('.upload-sub').textContent='FY2024 loaded ✓';
+}
+</script>
+</body>
+</html>
