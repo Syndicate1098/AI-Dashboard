@@ -2,25 +2,30 @@
 // mock reader identically. Only works on Windows, with iRacing running.
 //
 // irsdk-node's waitForData() is a blocking call bounded by its timeout
-// argument, so we keep that timeout short and drive the read loop from
-// index.js's own interval rather than the library's recursive example.
+// argument, so we keep that timeout aligned with index.js's own tick rate.
+//
+// Important: a single empty read is normal (e.g. right after startSDK() while
+// the native module maps iRacing's shared memory, or between frames) and must
+// NOT be treated as "iRacing quit" - only tear down and reconnect after many
+// consecutive empty reads.
+const MAX_CONSECUTIVE_MISSES = 50; // ~5s at a 100ms tick
+
 class IracingReader {
   constructor(IRacingSDK) {
     this.IRacingSDK = IRacingSDK;
     this.sdk = null;
     this.connected = false;
+    this.missCount = 0;
   }
 
   async ensureStarted() {
     if (this.sdk) return this.connected;
     const running = await this.IRacingSDK.IsSimRunning();
-    if (!running) {
-      this.connected = false;
-      return false;
-    }
+    if (!running) return false;
+    console.log("[irsdk] iRacing detected, starting telemetry session...");
     this.sdk = new this.IRacingSDK({ autoEnableTelemetry: true });
     this.sdk.startSDK();
-    this.connected = true;
+    this.missCount = 0;
     return true;
   }
 
@@ -29,15 +34,24 @@ class IracingReader {
   }
 
   // Called on every tick from index.js. Returns the raw telemetry object,
-  // or null if there's nothing new / iRacing isn't running.
+  // or null if there's nothing new yet.
   getTelemetry() {
     if (!this.sdk) return null;
-    const gotData = this.sdk.waitForData(16);
+
+    const gotData = this.sdk.waitForData(100);
     if (!gotData) {
-      this.connected = false;
-      this.sdk = null;
+      this.missCount += 1;
+      if (this.missCount > MAX_CONSECUTIVE_MISSES) {
+        console.warn("[irsdk] no telemetry for a while, assuming iRacing closed - will retry.");
+        this.sdk = null;
+        this.connected = false;
+        this.missCount = 0;
+      }
       return null;
     }
+
+    this.missCount = 0;
+    if (!this.connected) console.log("[irsdk] receiving live telemetry.");
     this.connected = true;
     return this.sdk.getTelemetry();
   }
