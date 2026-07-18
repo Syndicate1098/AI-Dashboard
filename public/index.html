@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iRacing Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <div class="offline-banner" id="offlineBanner">
+    <span id="offlineText">Waiting for iRacing…</span>
+  </div>
+
+  <header class="header">
+    <div class="delta-block">
+      <div class="delta-label">DELTA · BEST LAP</div>
+      <div class="delta-bar-track">
+        <div class="delta-bar-fill" id="deltaFill"></div>
+        <div class="delta-bar-center"></div>
+      </div>
+      <div class="delta-value" id="deltaValue">--.---</div>
+    </div>
+
+    <div class="session-block">
+      <div class="session-item">
+        <div class="session-value flag" id="flagValue">--</div>
+        <div class="session-label">Flag</div>
+      </div>
+      <div class="session-item">
+        <div class="session-value" id="posValue">--</div>
+        <div class="session-label">Pos</div>
+      </div>
+      <div class="session-item">
+        <div class="session-value" id="lapValue">--</div>
+        <div class="session-label">Lap</div>
+      </div>
+      <div class="session-item">
+        <div class="session-value tabular" id="timeRemainValue">--:--:--</div>
+        <div class="session-label">Time Left</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <section class="panel timing-panel">
+      <h2 class="panel-title">Lap Times</h2>
+      <div class="lap-row">
+        <div class="lap-time tabular" id="currentLap">--:--.---</div>
+        <div class="lap-tag">Current</div>
+      </div>
+      <div class="lap-row">
+        <div class="lap-time tabular last" id="lastLap">--:--.---</div>
+        <div class="lap-tag">Last</div>
+      </div>
+      <div class="lap-row">
+        <div class="lap-time tabular best" id="bestLap">--:--.---</div>
+        <div class="lap-tag">Best</div>
+      </div>
+
+      <h2 class="panel-title fuel-title">Fuel</h2>
+      <div class="fuel-grid">
+        <div class="fuel-stat">
+          <div class="fuel-value tabular" id="fuelLevel">--.-</div>
+          <div class="fuel-unit">Litres</div>
+        </div>
+        <div class="fuel-stat">
+          <div class="fuel-value tabular" id="fuelPerLap">--.--</div>
+          <div class="fuel-unit">L / Lap</div>
+        </div>
+        <div class="fuel-stat">
+          <div class="fuel-value tabular" id="fuelLaps">--.-</div>
+          <div class="fuel-unit">Laps Left</div>
+        </div>
+      </div>
+      <div class="meter-track">
+        <div class="meter-fill" id="fuelMeter"></div>
+      </div>
+    </section>
+
+    <section class="panel tires-panel">
+      <h2 class="panel-title">Tyres</h2>
+      <div class="tire-grid">
+        <div class="tire-tile" data-corner="lf">
+          <div class="tire-corner-label">LF</div>
+          <div class="tire-temps">
+            <div class="tire-temp" data-slot="tempO"></div>
+            <div class="tire-temp" data-slot="tempM"></div>
+            <div class="tire-temp" data-slot="tempI"></div>
+          </div>
+          <div class="tire-pressure tabular" data-slot="pressure">--</div>
+          <div class="tire-wear-row">
+            <div class="tire-wear-track"><div class="tire-wear-fill" data-slot="wear"></div></div>
+            <div class="tire-wear-pct tabular" data-slot="wearPct">--%</div>
+          </div>
+        </div>
+        <div class="tire-tile" data-corner="rf">
+          <div class="tire-corner-label">RF</div>
+          <div class="tire-temps">
+            <div class="tire-temp" data-slot="tempI"></div>
+            <div class="tire-temp" data-slot="tempM"></div>
+            <div class="tire-temp" data-slot="tempO"></div>
+          </div>
+          <div class="tire-pressure tabular" data-slot="pressure">--</div>
+          <div class="tire-wear-row">
+            <div class="tire-wear-track"><div class="tire-wear-fill" data-slot="wear"></div></div>
+            <div class="tire-wear-pct tabular" data-slot="wearPct">--%</div>
+          </div>
+        </div>
+        <div class="tire-tile" data-corner="lr">
+          <div class="tire-corner-label">LR</div>
+          <div class="tire-temps">
+            <div class="tire-temp" data-slot="tempO"></div>
+            <div class="tire-temp" data-slot="tempM"></div>
+            <div class="tire-temp" data-slot="tempI"></div>
+          </div>
+          <div class="tire-pressure tabular" data-slot="pressure">--</div>
+          <div class="tire-wear-row">
+            <div class="tire-wear-track"><div class="tire-wear-fill" data-slot="wear"></div></div>
+            <div class="tire-wear-pct tabular" data-slot="wearPct">--%</div>
+          </div>
+        </div>
+        <div class="tire-tile" data-corner="rr">
+          <div class="tire-corner-label">RR</div>
+          <div class="tire-temps">
+            <div class="tire-temp" data-slot="tempI"></div>
+            <div class="tire-temp" data-slot="tempM"></div>
+            <div class="tire-temp" data-slot="tempO"></div>
+          </div>
+          <div class="tire-pressure tabular" data-slot="pressure">--</div>
+          <div class="tire-wear-row">
+            <div class="tire-wear-track"><div class="tire-wear-fill" data-slot="wear"></div></div>
+            <div class="tire-wear-pct tabular" data-slot="wearPct">--%</div>
+          </div>
+        </div>
+      </div>
+      <div class="tire-legend">
+        <span><i class="dot cold"></i>Cold</span>
+        <span><i class="dot optimal"></i>Optimal</span>
+        <span><i class="dot warm"></i>Warm</span>
+        <span><i class="dot hot"></i>Hot</span>
+      </div>
+    </section>
+
+    <section class="panel weather-panel">
+      <h2 class="panel-title">Track &amp; Weather</h2>
+      <div class="weather-grid">
+        <div class="weather-stat">
+          <div class="weather-value tabular" id="trackTemp">--°</div>
+          <div class="weather-label">Track Temp</div>
+        </div>
+        <div class="weather-stat">
+          <div class="weather-value tabular" id="airTemp">--°</div>
+          <div class="weather-label">Air Temp</div>
+        </div>
+        <div class="weather-stat">
+          <div class="weather-value tabular" id="humidity">--%</div>
+          <div class="weather-label">Humidity</div>
+        </div>
+        <div class="weather-stat">
+          <div class="weather-value tabular" id="wind">-- km/h</div>
+          <div class="weather-label">Wind</div>
+        </div>
+      </div>
+      <div class="sky-row">
+        <div class="sky-value" id="skyValue">--</div>
+        <div class="wetness-value" id="wetnessValue">Track: --</div>
+      </div>
+      <div class="precip-track">
+        <div class="precip-fill" id="precipFill"></div>
+        <div class="precip-label" id="precipLabel">Rain chance --%</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

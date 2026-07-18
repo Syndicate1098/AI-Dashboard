@@ -1,0 +1,22 @@
+{
+  "name": "iracing-second-monitor-dashboard",
+  "version": "1.0.0",
+  "description": "A custom second-monitor dashboard for iRacing: timing/delta, tyres, fuel and weather/track state.",
+  "private": true,
+  "type": "commonjs",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "mock": "IRACING_MOCK=1 node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "irsdk-node": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
