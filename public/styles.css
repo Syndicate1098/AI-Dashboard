@@ -59,6 +59,21 @@ html, body {
 .app.offline .offline-banner { display: block; }
 .app.offline .grid, .app.offline .header { opacity: 0.35; filter: saturate(0.4); }
 
+.garage-banner {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 50;
+  background: var(--cold);
+  color: #fff;
+  text-align: center;
+  font-weight: 600;
+  padding: 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+}
+.app.in-garage .garage-banner { display: block; }
+
 /* ---------- Header ---------- */
 .header {
   display: flex;
