@@ -120,6 +120,8 @@ function render(payload) {
     els.offlineBanner.style.display = "none";
   }
 
+  els.app.classList.toggle("in-garage", payload.session?.onTrack === false);
+
   // Delta
   const delta = payload.delta?.toBest;
   els.deltaValue.textContent = fmtDelta(delta);

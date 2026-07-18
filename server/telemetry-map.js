@@ -87,6 +87,7 @@ function normalizeTelemetry(raw, fuelTracker) {
       lapsCompleted: v(raw, "LapCompleted"),
       position: v(raw, "PlayerCarPosition"),
       incidents: v(raw, "PlayerCarMyIncidentCount"),
+      onTrack: v(raw, "IsOnTrack"),
     },
     delta: {
       toBest: deltaOk ? deltaToBest : null,

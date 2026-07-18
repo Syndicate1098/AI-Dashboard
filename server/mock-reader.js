@@ -53,6 +53,7 @@ class MockReader {
       LapDeltaToOptimalLap: null,
 
       SessionState: 4,
+      IsOnTrack: true,
       SessionFlags: 0x00000004, // green
       SessionTimeRemain: Math.max(0, 3600 - (now - this.t0) / 1000),
       PlayerCarPosition: 5,
