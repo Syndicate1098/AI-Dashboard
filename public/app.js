@@ -187,6 +187,112 @@ function render(payload) {
     : "Rain chance --";
 }
 
+// ---------- Spotify widget ----------
+const spotifyEls = {
+  connect: document.getElementById("spotifyConnect"),
+  message: document.getElementById("spotifyMessage"),
+  nowPlaying: document.getElementById("spotifyNowPlaying"),
+  art: document.getElementById("spotifyArt"),
+  trackName: document.getElementById("spotifyTrackName"),
+  trackArtist: document.getElementById("spotifyTrackArtist"),
+  prev: document.getElementById("spotifyPrev"),
+  playPause: document.getElementById("spotifyPlayPause"),
+  next: document.getElementById("spotifyNext"),
+  volume: document.getElementById("spotifyVolume"),
+  volumePct: document.getElementById("spotifyVolumePct"),
+};
+
+let spotifyDraggingVolume = false;
+
+function renderSpotify(data) {
+  if (!data || !data.authorized) {
+    spotifyEls.connect.style.display = "flex";
+    spotifyEls.nowPlaying.style.display = "none";
+    spotifyEls.message.textContent = data && data.configured === false
+      ? "Spotify isn't configured on the server yet."
+      : "Connect your Spotify account to control playback.";
+    return;
+  }
+
+  const playback = data.playback;
+  if (data.error || !playback || !playback.item) {
+    spotifyEls.connect.style.display = "none";
+    spotifyEls.nowPlaying.style.display = "flex";
+    spotifyEls.trackName.textContent = data.error ? "Playback unavailable" : "Nothing playing";
+    spotifyEls.trackArtist.textContent = data.error || "Open Spotify on a device to get started";
+    spotifyEls.art.style.visibility = "hidden";
+    return;
+  }
+
+  spotifyEls.connect.style.display = "none";
+  spotifyEls.nowPlaying.style.display = "flex";
+
+  const item = playback.item;
+  spotifyEls.trackName.textContent = item.name || "--";
+  spotifyEls.trackArtist.textContent = (item.artists || []).map((a) => a.name).join(", ") || "--";
+
+  const image = item.album?.images?.[item.album.images.length - 1];
+  if (image) {
+    spotifyEls.art.src = image.url;
+    spotifyEls.art.style.visibility = "visible";
+  } else {
+    spotifyEls.art.style.visibility = "hidden";
+  }
+
+  spotifyEls.playPause.textContent = playback.is_playing ? "⏸" : "▶";
+  spotifyEls.playPause.dataset.playing = playback.is_playing ? "1" : "0";
+
+  if (!spotifyDraggingVolume && playback.device?.volume_percent != null) {
+    spotifyEls.volume.value = playback.device.volume_percent;
+    spotifyEls.volumePct.textContent = `${playback.device.volume_percent}%`;
+  }
+}
+
+async function fetchSpotifyStatus() {
+  try {
+    const res = await fetch("/api/spotify/status");
+    renderSpotify(await res.json());
+  } catch (err) {
+    console.error("spotify status fetch failed", err);
+  }
+}
+
+async function spotifyCall(method, endpoint, body) {
+  try {
+    await fetch(endpoint, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    console.error("spotify action failed", err);
+  }
+  setTimeout(fetchSpotifyStatus, 400);
+}
+
+spotifyEls.playPause.addEventListener("click", () => {
+  const playing = spotifyEls.playPause.dataset.playing === "1";
+  spotifyCall("PUT", playing ? "/api/spotify/pause" : "/api/spotify/play");
+});
+spotifyEls.prev.addEventListener("click", () => spotifyCall("POST", "/api/spotify/previous"));
+spotifyEls.next.addEventListener("click", () => spotifyCall("POST", "/api/spotify/next"));
+
+spotifyEls.volume.addEventListener("input", () => {
+  spotifyDraggingVolume = true;
+  spotifyEls.volumePct.textContent = `${spotifyEls.volume.value}%`;
+});
+spotifyEls.volume.addEventListener("change", () => {
+  spotifyCall("PUT", "/api/spotify/volume", { volume_percent: Number(spotifyEls.volume.value) });
+  spotifyDraggingVolume = false;
+});
+
+if (location.search.includes("spotify=")) {
+  window.history.replaceState({}, "", location.pathname);
+}
+
+fetchSpotifyStatus();
+setInterval(fetchSpotifyStatus, 5000);
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);

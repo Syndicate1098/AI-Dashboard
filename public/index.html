@@ -178,6 +178,33 @@
       </div>
     </section>
 
+    <section class="panel spotify-panel">
+      <h2 class="panel-title">Spotify</h2>
+      <div class="spotify-body">
+        <div class="spotify-connect" id="spotifyConnect">
+          <p class="spotify-message" id="spotifyMessage">Connect your Spotify account to control playback.</p>
+          <a class="spotify-connect-btn" href="/auth/spotify/login">Connect Spotify</a>
+        </div>
+        <div class="spotify-now-playing" id="spotifyNowPlaying" style="display:none;">
+          <img class="spotify-art" id="spotifyArt" alt="Album art">
+          <div class="spotify-track-info">
+            <div class="spotify-track-name" id="spotifyTrackName">--</div>
+            <div class="spotify-track-artist" id="spotifyTrackArtist">--</div>
+          </div>
+          <div class="spotify-controls">
+            <button class="spotify-btn" id="spotifyPrev" title="Previous">⏮</button>
+            <button class="spotify-btn spotify-btn-main" id="spotifyPlayPause" title="Play/Pause">⏯</button>
+            <button class="spotify-btn" id="spotifyNext" title="Next">⏭</button>
+          </div>
+          <div class="spotify-volume-row">
+            <span class="spotify-volume-icon">🔊</span>
+            <input type="range" min="0" max="100" value="50" class="spotify-volume-slider" id="spotifyVolume">
+            <span class="spotify-volume-pct tabular" id="spotifyVolumePct">--%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
 <script src="app.js"></script>
