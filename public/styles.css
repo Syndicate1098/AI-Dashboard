@@ -1,0 +1,418 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --page: #050505;
+  --surface: #111214;
+  --surface-raised: #17181b;
+  --border: rgba(255,255,255,0.10);
+  --text-primary: #ffffff;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --cold: #3987e5;
+  --neutral: #3a3b3f;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --gap: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--page);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+.app {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  padding: var(--gap);
+  gap: var(--gap);
+}
+
+/* ---------- Offline banner ---------- */
+.offline-banner {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 50;
+  background: var(--critical);
+  color: #fff;
+  text-align: center;
+  font-weight: 600;
+  padding: 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+}
+.app.offline .offline-banner { display: block; }
+.app.offline .grid, .app.offline .header { opacity: 0.35; filter: saturate(0.4); }
+
+/* ---------- Header ---------- */
+.header {
+  display: flex;
+  gap: var(--gap);
+  height: 22vh;
+}
+
+.delta-block {
+  flex: 2;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.delta-label {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.delta-bar-track {
+  position: relative;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--neutral);
+  overflow: hidden;
+}
+
+.delta-bar-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255,255,255,0.35);
+}
+
+.delta-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0%;
+  background: var(--good);
+  transition: width 120ms linear, background-color 200ms linear;
+}
+
+.delta-value {
+  font-size: 3.4rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.delta-value.ahead { color: var(--good); }
+.delta-value.behind { color: var(--critical); }
+
+.session-block {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 8px;
+}
+
+.session-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.session-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.session-value.flag {
+  padding: 2px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.session-label {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* flag colors */
+.flag-green { background: rgba(12,163,12,0.18); color: var(--good); }
+.flag-yellow, .flag-yellowWaving, .flag-caution, .flag-cautionWaving { background: rgba(250,178,25,0.18); color: var(--warning); }
+.flag-red { background: rgba(208,59,59,0.18); color: var(--critical); }
+.flag-checkered { background: rgba(255,255,255,0.16); color: var(--text-primary); }
+.flag-white { background: rgba(255,255,255,0.12); color: var(--text-primary); }
+.flag-black, .flag-disqualify { background: rgba(255,255,255,0.08); color: var(--text-secondary); }
+.flag-none, .flag-blue { background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+
+/* ---------- Main grid ---------- */
+.grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  gap: var(--gap);
+  min-height: 0;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-title {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+/* ---------- Timing panel ---------- */
+.lap-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.lap-row:last-of-type { border-bottom: none; }
+
+.lap-time {
+  font-size: 1.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.lap-time.last { color: var(--warning); }
+.lap-time.best { color: #b98ff0; }
+
+.lap-tag {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fuel-title { margin-top: 18px; }
+
+.fuel-grid {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.fuel-stat { text-align: center; flex: 1; }
+
+.fuel-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.fuel-unit {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.meter-track, .tire-wear-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--neutral);
+  overflow: hidden;
+}
+.meter-fill, .tire-wear-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--good);
+  transition: width 300ms ease, background-color 300ms ease;
+}
+
+/* ---------- Tires panel ---------- */
+.tire-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+.tire-tile {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.tire-corner-label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.tire-temps {
+  display: flex;
+  gap: 6px;
+  height: clamp(48px, 9vh, 84px);
+}
+
+.tire-temp {
+  flex: 1;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #061006;
+  background: var(--neutral);
+}
+
+.tire-pressure {
+  font-size: 2rem;
+  font-weight: 800;
+}
+.tire-pressure::after {
+  content: ' kPa';
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tire-wear-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tire-wear-row .tire-wear-track { flex: 1; height: 10px; }
+.tire-wear-pct {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  min-width: 2.6em;
+  text-align: right;
+}
+
+.tire-legend {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.tire-legend .dot {
+  display: inline-block;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.dot.cold { background: var(--cold); }
+.dot.optimal { background: var(--good); }
+.dot.warm { background: var(--warning); }
+.dot.hot { background: var(--critical); }
+
+/* ---------- Weather panel ---------- */
+.weather-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.weather-stat {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.weather-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.weather-label {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sky-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.precip-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--neutral);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.precip-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--cold);
+  transition: width 300ms ease;
+}
+.precip-label {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* ---------- Responsive tweaks ---------- */
+@media (max-aspect-ratio: 4/3) {
+  .grid { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .header { flex-direction: column; height: auto; }
+}
