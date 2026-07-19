@@ -188,7 +188,7 @@ html, body {
 .grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1fr;
+  grid-template-columns: 1fr 1.3fr 1fr 1fr;
   gap: var(--gap);
   min-height: 0;
 }
@@ -424,6 +424,134 @@ html, body {
   color: var(--text-muted);
   font-size: 0.72rem;
   font-weight: 600;
+}
+
+/* ---------- Spotify panel ---------- */
+.spotify-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.spotify-connect {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.spotify-message {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  max-width: 220px;
+}
+
+.spotify-connect-btn {
+  display: inline-block;
+  background: #1DB954;
+  color: #04120a;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 10px 20px;
+  border-radius: 999px;
+  text-decoration: none;
+  letter-spacing: 0.03em;
+}
+
+.spotify-now-playing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+}
+
+.spotify-art {
+  width: clamp(64px, 11vh, 110px);
+  height: clamp(64px, 11vh, 110px);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--surface-raised);
+}
+
+.spotify-track-info {
+  text-align: center;
+  max-width: 100%;
+}
+
+.spotify-track-name {
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.spotify-track-artist {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.spotify-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.spotify-btn {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.spotify-btn:hover { background: var(--neutral); }
+
+.spotify-btn-main {
+  width: 50px;
+  height: 50px;
+  font-size: 1.25rem;
+  background: #1DB954;
+  color: #04120a;
+  border: none;
+}
+
+.spotify-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 220px;
+}
+
+.spotify-volume-icon { font-size: 0.85rem; }
+
+.spotify-volume-slider {
+  flex: 1;
+  accent-color: #1DB954;
+}
+
+.spotify-volume-pct {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  min-width: 2.6em;
+  text-align: right;
 }
 
 /* ---------- Responsive tweaks ---------- */

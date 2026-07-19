@@ -8,6 +8,7 @@ screen) and focuses on the stuff worth a glance while driving:
 - **Tyres** — temps (inner/middle/outer), pressures, wear per corner
 - **Fuel** — level, average usage per lap, laps remaining
 - **Track & weather** — air/track temp, humidity, wind, sky, rain chance, track wetness
+- **Spotify** — now playing, play/pause, skip, and volume control
 
 It talks directly to iRacing's telemetry SDK — no SimHub required.
 
@@ -30,6 +31,19 @@ itself — plain HTML/CSS/JS, easy to restyle.
 
 ## Setup
 
+**Double-click launchers (no command prompt needed):**
+
+- `start-dashboard.bat` — installs dependencies on first run, then starts the
+  real dashboard (connects to iRacing if it's running).
+- `start-dashboard-mock.bat` — same, but in mock mode (simulated telemetry,
+  no iRacing needed).
+
+Each opens a console window showing server logs; close it to stop the
+server. Use these to quickly try a version of the dashboard without typing
+npm commands each time.
+
+**Command line, if you prefer:**
+
 ```sh
 npm install
 npm start
@@ -45,6 +59,8 @@ use `Win + Shift + →/←` to snap the focused window to the other monitor befo
 pressing F11.
 
 ### Trying it without iRacing running
+
+Double-click `start-dashboard-mock.bat`, or from the command line:
 
 ```sh
 npm run mock
@@ -62,6 +78,34 @@ running to see the exact raw telemetry variable names and values iRacing is
 sending. If something you expect is named differently, update the mapping in
 `server/telemetry-map.js` (each field pulls from a documented iRacing
 variable name, e.g. `LFtempCL`, `FuelLevel`, `LapDeltaToBestLap`).
+
+## Spotify integration
+
+The Spotify panel lets you play/pause, skip tracks, and control volume without
+alt-tabbing out of the sim. It uses Spotify's Web API, so it needs:
+
+1. **A Spotify Premium account** — playback control endpoints return errors on
+   Free tier (you'll still be able to see track info once authorized).
+2. **A device with Spotify open** somewhere (desktop app, phone, etc.) — the
+   Web API controls whatever device is currently active.
+3. **A Spotify Developer app**, free to create at
+   https://developer.spotify.com/dashboard:
+   - Create an app, check **Web API** under "Which API/SDKs are you planning to use?"
+   - Add a Redirect URI matching `SPOTIFY_REDIRECT_URI` below exactly
+     (Spotify requires `127.0.0.1`, not `localhost`)
+   - Copy the **Client ID** and **Client Secret** from the app's Settings
+
+Then create a `.env` file in the project root (copy `.env.example`):
+
+```
+SPOTIFY_CLIENT_ID=your_client_id
+SPOTIFY_CLIENT_SECRET=your_client_secret
+SPOTIFY_REDIRECT_URI=http://127.0.0.1:8899/auth/spotify/callback
+```
+
+Restart the server, then click **Connect Spotify** in the panel to authorize.
+The refresh token is cached locally in `.spotify-tokens.json` (gitignored) so
+you won't need to reauthorize on every restart.
 
 ## Tailoring it
 
