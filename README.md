@@ -31,6 +31,19 @@ itself — plain HTML/CSS/JS, easy to restyle.
 
 ## Setup
 
+**Double-click launchers (no command prompt needed):**
+
+- `start-dashboard.bat` — installs dependencies on first run, then starts the
+  real dashboard (connects to iRacing if it's running).
+- `start-dashboard-mock.bat` — same, but in mock mode (simulated telemetry,
+  no iRacing needed).
+
+Each opens a console window showing server logs; close it to stop the
+server. Use these to quickly try a version of the dashboard without typing
+npm commands each time.
+
+**Command line, if you prefer:**
+
 ```sh
 npm install
 npm start
@@ -46,6 +59,8 @@ use `Win + Shift + →/←` to snap the focused window to the other monitor befo
 pressing F11.
 
 ### Trying it without iRacing running
+
+Double-click `start-dashboard-mock.bat`, or from the command line:
 
 ```sh
 npm run mock
