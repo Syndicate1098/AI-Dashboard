@@ -205,6 +205,27 @@
       </div>
     </section>
 
+    <section class="panel teamspeak-panel">
+      <h2 class="panel-title">TeamSpeak</h2>
+      <div class="teamspeak-body">
+        <p class="teamspeak-message" id="teamspeakMessage">Not connected.</p>
+        <div class="teamspeak-controls" id="teamspeakControls" style="display:none;">
+          <select class="teamspeak-channel-select" id="teamspeakChannel"></select>
+
+          <div class="teamspeak-toggle-row">
+            <button class="teamspeak-toggle-btn" id="teamspeakMicMute" title="Mute microphone">🎤</button>
+            <button class="teamspeak-toggle-btn" id="teamspeakDeafen" title="Deafen">🎧</button>
+          </div>
+
+          <div class="teamspeak-volume-row">
+            <span class="teamspeak-volume-icon" id="teamspeakVolumeIcon">🔊</span>
+            <input type="range" min="0" max="100" value="100" class="teamspeak-volume-slider" id="teamspeakVolume">
+            <span class="teamspeak-volume-pct tabular" id="teamspeakVolumePct">--%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
 <script src="app.js"></script>

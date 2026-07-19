@@ -107,6 +107,43 @@ Restart the server, then click **Connect Spotify** in the panel to authorize.
 The refresh token is cached locally in `.spotify-tokens.json` (gitignored) so
 you won't need to reauthorize on every restart.
 
+## TeamSpeak integration
+
+The TeamSpeak panel lets you switch channels and mute/deafen without
+alt-tabbing, plus a real Windows Volume Mixer slider for TeamSpeak's app
+volume. It talks to TeamSpeak's local **ClientQuery** plugin, so it needs:
+
+1. **ClientQuery enabled in TeamSpeak**: *Settings → Addons → ClientQuery*,
+   tick it on, then use **"Show API key"** (or the on-screen key shown the
+   first time an app connects) to get your key. Also make sure the "Client
+   query does not require anonymous connections" / permission prompt is
+   allowed the first time this dashboard connects.
+2. TeamSpeak must be **running** — the panel shows "Waiting for TeamSpeak..."
+   until it detects the ClientQuery port (`25639` by default) is open.
+
+Then add to your `.env` (see `.env.example`):
+
+```
+TEAMSPEAK_APIKEY=your_clientquery_api_key
+TEAMSPEAK_HOST=127.0.0.1
+TEAMSPEAK_PORT=25639
+TEAMSPEAK_PROCESS_NAME=ts3client_win64
+```
+
+Restart the server and the panel will connect automatically (it retries every
+few seconds in the background, same as the iRacing connection).
+
+**Channel switching / mic mute / deafen** go through ClientQuery and are
+reliable. **App volume** is a different mechanism: TeamSpeak doesn't expose
+volume over ClientQuery at all, so the slider instead drives the Windows
+per-app volume (the same one you'd control in the Windows Volume Mixer) via
+a small PowerShell script (`server/scripts/app-volume.ps1`) using the Core
+Audio API. That script only works on Windows and only while a TeamSpeak
+audio session exists (i.e. TeamSpeak has connected to voice at least once) —
+if it can't find one, the slider will show "n/a". If `TEAMSPEAK_PROCESS_NAME`
+doesn't match your install (e.g. a different TeamSpeak generation/build),
+check the exact process name in Task Manager and update it.
+
 ## Tailoring it
 
 - **Colour thresholds** (tyre temp bands, wear/fuel warning levels) live at the

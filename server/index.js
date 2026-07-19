@@ -10,6 +10,8 @@ const { MockReader } = require("./mock-reader");
 const { normalizeTelemetry } = require("./telemetry-map");
 const { FuelTracker } = require("./fuel-tracker");
 const { SpotifyClient, SpotifyError } = require("./spotify");
+const { TeamSpeakClient, TeamSpeakError } = require("./teamspeak");
+const winAppVolume = require("./win-app-volume");
 
 const PORT = process.env.PORT || 8899;
 const TICK_MS = 100; // 10Hz - plenty for a dashboard, easy on the SDK
@@ -35,6 +37,13 @@ const spotify = new SpotifyClient({
   clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
   redirectUri: process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/auth/spotify/callback`,
 });
+
+const teamspeak = new TeamSpeakClient({
+  host: process.env.TEAMSPEAK_HOST,
+  port: process.env.TEAMSPEAK_PORT,
+  apiKey: process.env.TEAMSPEAK_APIKEY,
+});
+const TEAMSPEAK_PROCESS_NAME = process.env.TEAMSPEAK_PROCESS_NAME || "ts3client_win64";
 
 const app = express();
 app.use(express.json());
@@ -107,6 +116,78 @@ app.put(
   })
 );
 
+function teamspeakAction(handler) {
+  return async (req, res) => {
+    try {
+      res.json(await handler(req));
+    } catch (err) {
+      const status = err instanceof TeamSpeakError || err instanceof winAppVolume.AppVolumeError ? 409 : 500;
+      res.status(status).json({ error: err.message });
+    }
+  };
+}
+
+app.get(
+  "/api/teamspeak/status",
+  teamspeakAction(async () => {
+    if (!teamspeak.isConfigured()) return { configured: false, connected: false };
+    if (!teamspeak.isReady()) return { configured: true, connected: false };
+
+    const status = await teamspeak.getStatus();
+    let appVolume = null;
+    if (winAppVolume.isWindows) {
+      try {
+        appVolume = await winAppVolume.getAppVolume(TEAMSPEAK_PROCESS_NAME);
+      } catch (err) {
+        appVolume = { error: err.message };
+      }
+    }
+    return { configured: true, connected: true, ...status, appVolume };
+  })
+);
+
+app.post(
+  "/api/teamspeak/channel",
+  teamspeakAction(async (req) => {
+    const cid = req.body?.cid;
+    if (!cid) throw new TeamSpeakError("cid is required", 400);
+    await teamspeak.moveToChannel(cid);
+    return { ok: true };
+  })
+);
+
+app.put(
+  "/api/teamspeak/mic-mute",
+  teamspeakAction(async (req) => {
+    await teamspeak.setMicMuted(Boolean(req.body?.muted));
+    return { ok: true };
+  })
+);
+
+app.put(
+  "/api/teamspeak/deafen",
+  teamspeakAction(async (req) => {
+    await teamspeak.setDeafened(Boolean(req.body?.deafened));
+    return { ok: true };
+  })
+);
+
+app.put(
+  "/api/teamspeak/app-volume",
+  teamspeakAction(async (req) => {
+    const pct = Math.round(Number(req.body?.volume_percent));
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      throw new TeamSpeakError("volume_percent must be a number between 0 and 100", 400);
+    }
+    return winAppVolume.setAppVolume(TEAMSPEAK_PROCESS_NAME, pct);
+  })
+);
+
+app.put(
+  "/api/teamspeak/app-mute",
+  teamspeakAction(async (req) => winAppVolume.setAppMuted(TEAMSPEAK_PROCESS_NAME, Boolean(req.body?.muted)))
+);
+
 const server = app.listen(PORT, () => {
   console.log(`[server] iRacing dashboard listening on http://localhost:${PORT}`);
 });
@@ -145,6 +226,11 @@ if (reader.ensureStarted) {
   };
   tryConnect();
   setInterval(tryConnect, 2000);
+}
+
+if (teamspeak.isConfigured()) {
+  teamspeak.ensureConnected();
+  setInterval(() => teamspeak.ensureConnected(), 3000);
 }
 
 setInterval(() => {

@@ -293,6 +293,116 @@ if (location.search.includes("spotify=")) {
 fetchSpotifyStatus();
 setInterval(fetchSpotifyStatus, 5000);
 
+// ---------- TeamSpeak widget ----------
+const teamspeakEls = {
+  message: document.getElementById("teamspeakMessage"),
+  controls: document.getElementById("teamspeakControls"),
+  channel: document.getElementById("teamspeakChannel"),
+  micMute: document.getElementById("teamspeakMicMute"),
+  deafen: document.getElementById("teamspeakDeafen"),
+  volume: document.getElementById("teamspeakVolume"),
+  volumePct: document.getElementById("teamspeakVolumePct"),
+  volumeIcon: document.getElementById("teamspeakVolumeIcon"),
+};
+
+let teamspeakDraggingVolume = false;
+let teamspeakChannelChangePending = false;
+
+function renderTeamspeak(data) {
+  if (!data || !data.configured) {
+    teamspeakEls.message.textContent = "TeamSpeak isn't configured on the server yet.";
+    teamspeakEls.message.style.display = "block";
+    teamspeakEls.controls.style.display = "none";
+    return;
+  }
+  if (!data.connected) {
+    teamspeakEls.message.textContent = "Waiting for TeamSpeak (open the client with ClientQuery enabled)...";
+    teamspeakEls.message.style.display = "block";
+    teamspeakEls.controls.style.display = "none";
+    return;
+  }
+
+  teamspeakEls.message.style.display = "none";
+  teamspeakEls.controls.style.display = "flex";
+
+  if (!teamspeakChannelChangePending) {
+    const channels = (data.channels || []).slice().sort((a, b) => Number(a.channel_order) - Number(b.channel_order));
+    const options = channels.map((c) => `<option value="${c.cid}">${escapeHtml(c.channel_name || c.cid)}</option>`).join("");
+    if (teamspeakEls.channel.innerHTML !== options) teamspeakEls.channel.innerHTML = options;
+    if (data.cid) teamspeakEls.channel.value = data.cid;
+  }
+
+  teamspeakEls.micMute.classList.toggle("active", Boolean(data.micMuted));
+  teamspeakEls.micMute.textContent = data.micMuted ? "🎤🚫" : "🎤";
+  teamspeakEls.deafen.classList.toggle("active", Boolean(data.deafened));
+  teamspeakEls.deafen.textContent = data.deafened ? "🎧🚫" : "🎧";
+
+  if (!teamspeakDraggingVolume && data.appVolume && data.appVolume.volumePercent != null) {
+    teamspeakEls.volume.value = data.appVolume.volumePercent;
+    teamspeakEls.volumePct.textContent = `${data.appVolume.volumePercent}%`;
+    teamspeakEls.volumeIcon.textContent = data.appVolume.muted ? "🔇" : "🔊";
+  } else if (data.appVolume && data.appVolume.error) {
+    teamspeakEls.volumePct.textContent = "n/a";
+  }
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function fetchTeamspeakStatus() {
+  try {
+    const res = await fetch("/api/teamspeak/status");
+    renderTeamspeak(await res.json());
+  } catch (err) {
+    console.error("teamspeak status fetch failed", err);
+  }
+}
+
+async function teamspeakCall(method, endpoint, body) {
+  try {
+    await fetch(endpoint, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+  } catch (err) {
+    console.error("teamspeak action failed", err);
+  }
+  setTimeout(fetchTeamspeakStatus, 400);
+}
+
+teamspeakEls.channel.addEventListener("change", () => {
+  teamspeakChannelChangePending = true;
+  teamspeakCall("POST", "/api/teamspeak/channel", { cid: teamspeakEls.channel.value });
+  setTimeout(() => (teamspeakChannelChangePending = false), 1000);
+});
+
+teamspeakEls.micMute.addEventListener("click", () => {
+  const muted = teamspeakEls.micMute.classList.contains("active");
+  teamspeakCall("PUT", "/api/teamspeak/mic-mute", { muted: !muted });
+});
+teamspeakEls.deafen.addEventListener("click", () => {
+  const deafened = teamspeakEls.deafen.classList.contains("active");
+  teamspeakCall("PUT", "/api/teamspeak/deafen", { deafened: !deafened });
+});
+
+teamspeakEls.volume.addEventListener("input", () => {
+  teamspeakDraggingVolume = true;
+  teamspeakEls.volumePct.textContent = `${teamspeakEls.volume.value}%`;
+});
+teamspeakEls.volume.addEventListener("change", () => {
+  teamspeakCall("PUT", "/api/teamspeak/app-volume", { volume_percent: Number(teamspeakEls.volume.value) });
+  teamspeakDraggingVolume = false;
+});
+teamspeakEls.volumeIcon.addEventListener("click", () => {
+  const muted = teamspeakEls.volumeIcon.textContent === "🔇";
+  teamspeakCall("PUT", "/api/teamspeak/app-mute", { muted: !muted });
+});
+
+fetchTeamspeakStatus();
+setInterval(fetchTeamspeakStatus, 5000);
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
