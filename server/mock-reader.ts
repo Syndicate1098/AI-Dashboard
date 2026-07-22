@@ -1,25 +1,25 @@
 // Simulated telemetry so the dashboard can be developed/tested without
 // Windows + iRacing running. Shapes match the real SDK's flat variable names
 // closely enough that telemetry-map.js doesn't need to know the difference.
+import type { RawTelemetry } from "./telemetry-map";
+
 const LAP_TIME = 92; // seconds
 const START_FUEL = 65;
 const FUEL_PER_LAP = 1.9;
 
-class MockReader {
-  constructor() {
-    this.t0 = Date.now();
-    this.lap = 1;
-    this.lapStartTime = this.t0;
-    this.bestLap = null;
-    this.lastLap = null;
-    this.fuel = START_FUEL;
-  }
+export class MockReader {
+  private t0 = Date.now();
+  private lap = 1;
+  private lapStartTime = this.t0;
+  private bestLap: number | null = null;
+  private lastLap: number | null = null;
+  private fuel = START_FUEL;
 
-  isRunning() {
+  isRunning(): boolean {
     return true;
   }
 
-  getTelemetry() {
+  getTelemetry(): RawTelemetry {
     const now = Date.now();
     const elapsedInLap = (now - this.lapStartTime) / 1000;
 
@@ -34,7 +34,7 @@ class MockReader {
 
     const lapProgress = Math.min(1, elapsedInLap / LAP_TIME);
     const heatRamp = Math.min(1, (now - this.t0) / 1000 / 60); // ramps up over first minute
-    const wobble = (n) => n + Math.sin(now / 4000 + n) * 1.5;
+    const wobble = (n: number) => n + Math.sin(now / 4000 + n) * 1.5;
 
     const baseTemp = 62 + heatRamp * 28;
     const wearFraction = Math.max(0, 1 - ((now - this.t0) / 1000 / 1800)); // ~30min to zero
@@ -105,5 +105,3 @@ class MockReader {
     };
   }
 }
-
-module.exports = { MockReader };

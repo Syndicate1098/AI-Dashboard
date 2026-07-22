@@ -1,17 +1,18 @@
-require("dotenv").config();
+import "dotenv/config";
 
-const path = require("path");
-const crypto = require("crypto");
-const express = require("express");
-const { WebSocketServer } = require("ws");
+import path from "path";
+import crypto from "crypto";
+import express, { Request, Response } from "express";
+import { WebSocketServer, WebSocket } from "ws";
 
-const { tryLoadIracingReader } = require("./irsdk-reader");
-const { MockReader } = require("./mock-reader");
-const { normalizeTelemetry } = require("./telemetry-map");
-const { FuelTracker } = require("./fuel-tracker");
-const { SpotifyClient, SpotifyError } = require("./spotify");
-const { TeamSpeakClient, TeamSpeakError } = require("./teamspeak");
-const winAppVolume = require("./win-app-volume");
+import { tryLoadIracingReader, IracingReader } from "./irsdk-reader";
+import { MockReader } from "./mock-reader";
+import { normalizeTelemetry } from "./telemetry-map";
+import type { RawTelemetry } from "./telemetry-map";
+import { FuelTracker } from "./fuel-tracker";
+import { SpotifyClient, SpotifyError } from "./spotify";
+import { TeamSpeakClient, TeamSpeakError } from "./teamspeak";
+import * as winAppVolume from "./win-app-volume";
 
 const PORT = process.env.PORT || 8899;
 const TICK_MS = 100; // 10Hz - plenty for a dashboard, easy on the SDK
@@ -19,7 +20,7 @@ const TICK_MS = 100; // 10Hz - plenty for a dashboard, easy on the SDK
 const forceMock = process.env.IRACING_MOCK === "1";
 const realReader = forceMock ? null : tryLoadIracingReader();
 const usingMock = !realReader;
-const reader = realReader || new MockReader();
+const reader: IracingReader | MockReader = realReader || new MockReader();
 
 if (usingMock) {
   console.log(
@@ -30,7 +31,7 @@ if (usingMock) {
 }
 
 const fuelTracker = new FuelTracker();
-let lastRaw = null;
+let lastRaw: RawTelemetry | null = null;
 
 const spotify = new SpotifyClient({
   clientId: process.env.SPOTIFY_CLIENT_ID,
@@ -51,11 +52,11 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 // Dump the last raw telemetry snapshot - handy for checking real iRacing
 // variable names/values if something on the dashboard shows "--".
-app.get("/api/raw", (req, res) => {
+app.get("/api/raw", (req: Request, res: Response) => {
   res.json(lastRaw || {});
 });
 
-app.get("/auth/spotify/login", (req, res) => {
+app.get("/auth/spotify/login", (req: Request, res: Response) => {
   if (!spotify.isConfigured()) {
     return res
       .status(500)
@@ -64,21 +65,21 @@ app.get("/auth/spotify/login", (req, res) => {
   res.redirect(spotify.getAuthorizeUrl(crypto.randomBytes(16).toString("hex")));
 });
 
-app.get("/auth/spotify/callback", async (req, res) => {
+app.get("/auth/spotify/callback", async (req: Request, res: Response) => {
   const { code, error } = req.query;
   if (error || !code) {
     return res.redirect("/?spotify=error");
   }
   try {
-    await spotify.exchangeCode(code);
+    await spotify.exchangeCode(code as string);
     res.redirect("/?spotify=connected");
   } catch (err) {
-    console.warn("[spotify] auth callback failed:", err.message);
+    console.warn("[spotify] auth callback failed:", (err as Error).message);
     res.redirect("/?spotify=error");
   }
 });
 
-app.get("/api/spotify/status", async (req, res) => {
+app.get("/api/spotify/status", async (req: Request, res: Response) => {
   if (!spotify.isAuthorized()) {
     return res.json({ authorized: false, configured: spotify.isConfigured() });
   }
@@ -86,17 +87,19 @@ app.get("/api/spotify/status", async (req, res) => {
     const playback = await spotify.getPlaybackState();
     res.json({ authorized: true, playback });
   } catch (err) {
-    res.status(err instanceof SpotifyError ? err.status : 500).json({ authorized: true, error: err.message });
+    res
+      .status(err instanceof SpotifyError ? err.status : 500)
+      .json({ authorized: true, error: (err as Error).message });
   }
 });
 
-function spotifyAction(handler) {
-  return async (req, res) => {
+function spotifyAction(handler: (req: Request) => Promise<unknown>) {
+  return async (req: Request, res: Response) => {
     try {
       await handler(req);
       res.status(204).end();
     } catch (err) {
-      res.status(err instanceof SpotifyError ? err.status : 500).json({ error: err.message });
+      res.status(err instanceof SpotifyError ? err.status : 500).json({ error: (err as Error).message });
     }
   };
 }
@@ -116,13 +119,13 @@ app.put(
   })
 );
 
-function teamspeakAction(handler) {
-  return async (req, res) => {
+function teamspeakAction(handler: (req: Request) => Promise<unknown>) {
+  return async (req: Request, res: Response) => {
     try {
       res.json(await handler(req));
     } catch (err) {
       const status = err instanceof TeamSpeakError || err instanceof winAppVolume.AppVolumeError ? 409 : 500;
-      res.status(status).json({ error: err.message });
+      res.status(status).json({ error: (err as Error).message });
     }
   };
 }
@@ -134,12 +137,12 @@ app.get(
     if (!teamspeak.isReady()) return { configured: true, connected: false };
 
     const status = await teamspeak.getStatus();
-    let appVolume = null;
+    let appVolume: winAppVolume.AppVolumeStatus | { error: string } | null = null;
     if (winAppVolume.isWindows) {
       try {
         appVolume = await winAppVolume.getAppVolume(TEAMSPEAK_PROCESS_NAME);
       } catch (err) {
-        appVolume = { error: err.message };
+        appVolume = { error: (err as Error).message };
       }
     }
     return { configured: true, connected: true, ...status, appVolume };
@@ -194,14 +197,14 @@ const server = app.listen(PORT, () => {
 
 const wss = new WebSocketServer({ server });
 
-function broadcast(payload) {
+function broadcast(payload: unknown): void {
   const json = JSON.stringify(payload);
   for (const client of wss.clients) {
-    if (client.readyState === client.OPEN) client.send(json);
+    if (client.readyState === WebSocket.OPEN) client.send(json);
   }
 }
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws: WebSocket) => {
   // Give new clients something immediately instead of waiting for the next tick.
   ws.send(JSON.stringify(buildPayload()));
 });
@@ -216,10 +219,10 @@ function buildPayload() {
 
 // Keep trying to (re)connect to iRacing in the background if we're not
 // already hooked up. No-op for the mock reader.
-if (reader.ensureStarted) {
+if ("ensureStarted" in reader) {
   const tryConnect = () => {
     if (!reader.isRunning()) {
-      reader.ensureStarted().catch((err) => {
+      reader.ensureStarted().catch((err: Error) => {
         console.warn("[server] failed to connect to iRacing:", err.message);
       });
     }

@@ -4,59 +4,124 @@ const TIRE_TEMP_BANDS = { cold: 75, optimal: 100, warm: 112 }; // °C upper boun
 const WEAR_BANDS = { warning: 0.5, critical: 0.25 }; // fraction remaining
 const FUEL_LAP_BANDS = { warning: 3, critical: 1 }; // laps remaining
 
-const els = {
-  app: document.getElementById("app"),
-  offlineBanner: document.getElementById("offlineBanner"),
-  offlineText: document.getElementById("offlineText"),
-  deltaFill: document.getElementById("deltaFill"),
-  deltaValue: document.getElementById("deltaValue"),
-  flagValue: document.getElementById("flagValue"),
-  posValue: document.getElementById("posValue"),
-  lapValue: document.getElementById("lapValue"),
-  timeRemainValue: document.getElementById("timeRemainValue"),
-  currentLap: document.getElementById("currentLap"),
-  lastLap: document.getElementById("lastLap"),
-  bestLap: document.getElementById("bestLap"),
-  fuelLevel: document.getElementById("fuelLevel"),
-  fuelPerLap: document.getElementById("fuelPerLap"),
-  fuelLaps: document.getElementById("fuelLaps"),
-  fuelMeter: document.getElementById("fuelMeter"),
-  trackTemp: document.getElementById("trackTemp"),
-  airTemp: document.getElementById("airTemp"),
-  humidity: document.getElementById("humidity"),
-  wind: document.getElementById("wind"),
-  skyValue: document.getElementById("skyValue"),
-  wetnessValue: document.getElementById("wetnessValue"),
-  precipFill: document.getElementById("precipFill"),
-  precipLabel: document.getElementById("precipLabel"),
-};
+interface TireData {
+  tempI: number | null;
+  tempM: number | null;
+  tempO: number | null;
+  pressure: number | null;
+  wearI?: number | null;
+  wearM: number | null;
+  wearO?: number | null;
+}
 
-const tireTiles = {};
-for (const tile of document.querySelectorAll(".tire-tile")) {
-  tireTiles[tile.dataset.corner] = {
-    tempI: tile.querySelector('[data-slot="tempI"]'),
-    tempM: tile.querySelector('[data-slot="tempM"]'),
-    tempO: tile.querySelector('[data-slot="tempO"]'),
-    pressure: tile.querySelector('[data-slot="pressure"]'),
-    wear: tile.querySelector('[data-slot="wear"]'),
-    wearPct: tile.querySelector('[data-slot="wearPct"]'),
+interface DashboardPayload {
+  connected?: boolean;
+  mock?: boolean;
+  session?: {
+    onTrack?: boolean;
+    flag?: string;
+    position?: number | null;
+    lap?: number | null;
+    timeRemain?: number | null;
+  };
+  delta?: {
+    toBest?: number | null;
+  };
+  laps?: {
+    current?: number | null;
+    last?: number | null;
+    best?: number | null;
+  };
+  fuel?: {
+    level?: number | null;
+    avgPerLap?: number | null;
+    lapsRemaining?: number | null;
+    pct?: number | null;
+  };
+  tires?: {
+    lf?: TireData;
+    rf?: TireData;
+    lr?: TireData;
+    rr?: TireData;
+  };
+  weather?: {
+    trackTemp?: number | null;
+    airTemp?: number | null;
+    humidity?: number | null;
+    windKph?: number | null;
+    skies?: string | null;
+    wetness?: number | null;
+    precipPct?: number | null;
   };
 }
 
-function fmtLapTime(sec) {
+function byId(id: string): HTMLElement {
+  return document.getElementById(id) as HTMLElement;
+}
+
+const els = {
+  app: byId("app"),
+  offlineBanner: byId("offlineBanner"),
+  offlineText: byId("offlineText"),
+  deltaFill: byId("deltaFill"),
+  deltaValue: byId("deltaValue"),
+  flagValue: byId("flagValue"),
+  posValue: byId("posValue"),
+  lapValue: byId("lapValue"),
+  timeRemainValue: byId("timeRemainValue"),
+  currentLap: byId("currentLap"),
+  lastLap: byId("lastLap"),
+  bestLap: byId("bestLap"),
+  fuelLevel: byId("fuelLevel"),
+  fuelPerLap: byId("fuelPerLap"),
+  fuelLaps: byId("fuelLaps"),
+  fuelMeter: byId("fuelMeter"),
+  trackTemp: byId("trackTemp"),
+  airTemp: byId("airTemp"),
+  humidity: byId("humidity"),
+  wind: byId("wind"),
+  skyValue: byId("skyValue"),
+  wetnessValue: byId("wetnessValue"),
+  precipFill: byId("precipFill"),
+  precipLabel: byId("precipLabel"),
+};
+
+interface TireTileEls {
+  tempI: HTMLElement;
+  tempM: HTMLElement;
+  tempO: HTMLElement;
+  pressure: HTMLElement;
+  wear: HTMLElement;
+  wearPct: HTMLElement;
+}
+
+const tireTiles: Record<string, TireTileEls> = {};
+for (const tile of document.querySelectorAll<HTMLElement>(".tire-tile")) {
+  const corner = tile.dataset.corner as string;
+  tireTiles[corner] = {
+    tempI: tile.querySelector('[data-slot="tempI"]') as HTMLElement,
+    tempM: tile.querySelector('[data-slot="tempM"]') as HTMLElement,
+    tempO: tile.querySelector('[data-slot="tempO"]') as HTMLElement,
+    pressure: tile.querySelector('[data-slot="pressure"]') as HTMLElement,
+    wear: tile.querySelector('[data-slot="wear"]') as HTMLElement,
+    wearPct: tile.querySelector('[data-slot="wearPct"]') as HTMLElement,
+  };
+}
+
+function fmtLapTime(sec: number | null | undefined): string {
   if (sec == null || sec < 0 || !isFinite(sec)) return "--:--.---";
   const m = Math.floor(sec / 60);
   const s = sec - m * 60;
   return `${m}:${s.toFixed(3).padStart(6, "0")}`;
 }
 
-function fmtDelta(sec) {
+function fmtDelta(sec: number | null | undefined): string {
   if (sec == null || !isFinite(sec)) return "--.---";
   const sign = sec > 0 ? "+" : sec < 0 ? "-" : "";
   return `${sign}${Math.abs(sec).toFixed(3)}`;
 }
 
-function fmtClock(sec) {
+function fmtClock(sec: number | null | undefined): string {
   if (sec == null || !isFinite(sec)) return "--:--:--";
   sec = Math.max(0, sec);
   const h = Math.floor(sec / 3600);
@@ -65,7 +130,7 @@ function fmtClock(sec) {
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-function tempColor(c) {
+function tempColor(c: number | null | undefined): string {
   if (c == null) return "var(--neutral)";
   if (c < TIRE_TEMP_BANDS.cold) return "var(--cold)";
   if (c < TIRE_TEMP_BANDS.optimal) return "var(--good)";
@@ -73,21 +138,21 @@ function tempColor(c) {
   return "var(--critical)";
 }
 
-function wearColor(frac) {
+function wearColor(frac: number | null | undefined): string {
   if (frac == null) return "var(--neutral)";
   if (frac < WEAR_BANDS.critical) return "var(--critical)";
   if (frac < WEAR_BANDS.warning) return "var(--warning)";
   return "var(--good)";
 }
 
-function fuelColor(laps) {
+function fuelColor(laps: number | null | undefined): string {
   if (laps == null) return "var(--text-secondary)";
   if (laps < FUEL_LAP_BANDS.critical) return "var(--critical)";
   if (laps < FUEL_LAP_BANDS.warning) return "var(--warning)";
   return "var(--good)";
 }
 
-function setTireTile(tile, data) {
+function setTireTile(tile: TireTileEls | undefined, data: TireData | undefined): void {
   if (!tile || !data) return;
   tile.tempI.textContent = data.tempI != null ? Math.round(data.tempI) + "°" : "--";
   tile.tempI.style.background = tempColor(data.tempI);
@@ -107,13 +172,14 @@ function setTireTile(tile, data) {
   tile.wearPct.textContent = wearFrac != null ? `${Math.round(wearFrac * 100)}%` : "--%";
 }
 
-function render(payload) {
+function render(payload: DashboardPayload | null): void {
   const offline = !payload || payload.connected === false;
   els.app.classList.toggle("offline", offline);
   if (offline) {
-    els.offlineText.textContent = payload && payload.mock
-      ? "Mock data mode - iRacing not connected"
-      : "Waiting for iRacing… start a session to see live data";
+    els.offlineText.textContent =
+      payload && payload.mock
+        ? "Mock data mode - iRacing not connected"
+        : "Waiting for iRacing… start a session to see live data";
     return;
   }
   if (payload.mock) {
@@ -141,8 +207,8 @@ function render(payload) {
   const flag = payload.session?.flag || "none";
   els.flagValue.textContent = flag.replace(/([A-Z])/g, " $1").trim() || "--";
   els.flagValue.className = `session-value flag flag-${flag}`;
-  els.posValue.textContent = payload.session?.position ?? "--";
-  els.lapValue.textContent = payload.session?.lap ?? "--";
+  els.posValue.textContent = String(payload.session?.position ?? "--");
+  els.lapValue.textContent = String(payload.session?.lap ?? "--");
   els.timeRemainValue.textContent = fmtClock(payload.session?.timeRemain);
 
   // Lap times
@@ -176,41 +242,59 @@ function render(payload) {
   els.skyValue.textContent = w.skies ? w.skies.replace(/([A-Z])/g, " $1").trim() : "--";
 
   const wetnessLabels = ["Dry", "Damp", "Mostly Wet", "Wet", "Very Wet", "Flooded"];
-  els.wetnessValue.textContent = w.wetness != null
-    ? `Track: ${wetnessLabels[w.wetness] ?? w.wetness}`
-    : "Track: --";
+  els.wetnessValue.textContent =
+    w.wetness != null ? `Track: ${wetnessLabels[w.wetness] ?? w.wetness}` : "Track: --";
 
   const precipPct = w.precipPct != null ? Math.max(0, Math.min(1, w.precipPct)) : 0;
   els.precipFill.style.width = `${precipPct * 100}%`;
-  els.precipLabel.textContent = w.precipPct != null
-    ? `Rain chance ${Math.round(precipPct * 100)}%`
-    : "Rain chance --";
+  els.precipLabel.textContent =
+    w.precipPct != null ? `Rain chance ${Math.round(precipPct * 100)}%` : "Rain chance --";
 }
 
 // ---------- Spotify widget ----------
+interface SpotifyTrackItem {
+  name?: string;
+  artists?: Array<{ name: string }>;
+  album?: { images?: Array<{ url: string }> };
+}
+
+interface SpotifyPlaybackState {
+  is_playing?: boolean;
+  item?: SpotifyTrackItem | null;
+  device?: { volume_percent?: number };
+}
+
+interface SpotifyStatusResponse {
+  authorized?: boolean;
+  configured?: boolean;
+  error?: string;
+  playback?: SpotifyPlaybackState | null;
+}
+
 const spotifyEls = {
-  connect: document.getElementById("spotifyConnect"),
-  message: document.getElementById("spotifyMessage"),
-  nowPlaying: document.getElementById("spotifyNowPlaying"),
-  art: document.getElementById("spotifyArt"),
-  trackName: document.getElementById("spotifyTrackName"),
-  trackArtist: document.getElementById("spotifyTrackArtist"),
-  prev: document.getElementById("spotifyPrev"),
-  playPause: document.getElementById("spotifyPlayPause"),
-  next: document.getElementById("spotifyNext"),
-  volume: document.getElementById("spotifyVolume"),
-  volumePct: document.getElementById("spotifyVolumePct"),
+  connect: byId("spotifyConnect"),
+  message: byId("spotifyMessage"),
+  nowPlaying: byId("spotifyNowPlaying"),
+  art: byId("spotifyArt") as HTMLImageElement,
+  trackName: byId("spotifyTrackName"),
+  trackArtist: byId("spotifyTrackArtist"),
+  prev: byId("spotifyPrev"),
+  playPause: byId("spotifyPlayPause"),
+  next: byId("spotifyNext"),
+  volume: byId("spotifyVolume") as HTMLInputElement,
+  volumePct: byId("spotifyVolumePct"),
 };
 
 let spotifyDraggingVolume = false;
 
-function renderSpotify(data) {
+function renderSpotify(data: SpotifyStatusResponse | null): void {
   if (!data || !data.authorized) {
     spotifyEls.connect.style.display = "flex";
     spotifyEls.nowPlaying.style.display = "none";
-    spotifyEls.message.textContent = data && data.configured === false
-      ? "Spotify isn't configured on the server yet."
-      : "Connect your Spotify account to control playback.";
+    spotifyEls.message.textContent =
+      data && data.configured === false
+        ? "Spotify isn't configured on the server yet."
+        : "Connect your Spotify account to control playback.";
     return;
   }
 
@@ -243,12 +327,12 @@ function renderSpotify(data) {
   spotifyEls.playPause.dataset.playing = playback.is_playing ? "1" : "0";
 
   if (!spotifyDraggingVolume && playback.device?.volume_percent != null) {
-    spotifyEls.volume.value = playback.device.volume_percent;
+    spotifyEls.volume.value = String(playback.device.volume_percent);
     spotifyEls.volumePct.textContent = `${playback.device.volume_percent}%`;
   }
 }
 
-async function fetchSpotifyStatus() {
+async function fetchSpotifyStatus(): Promise<void> {
   try {
     const res = await fetch("/api/spotify/status");
     renderSpotify(await res.json());
@@ -257,7 +341,7 @@ async function fetchSpotifyStatus() {
   }
 }
 
-async function spotifyCall(method, endpoint, body) {
+async function spotifyCall(method: string, endpoint: string, body?: Record<string, unknown>): Promise<void> {
   try {
     await fetch(endpoint, {
       method,
@@ -294,21 +378,43 @@ fetchSpotifyStatus();
 setInterval(fetchSpotifyStatus, 5000);
 
 // ---------- TeamSpeak widget ----------
+interface TeamspeakChannel {
+  cid: string;
+  channel_name?: string;
+  channel_order?: string | number;
+}
+
+interface TeamspeakAppVolume {
+  volumePercent?: number;
+  muted?: boolean;
+  error?: string;
+}
+
+interface TeamspeakStatusResponse {
+  configured?: boolean;
+  connected?: boolean;
+  channels?: TeamspeakChannel[];
+  cid?: string;
+  micMuted?: boolean;
+  deafened?: boolean;
+  appVolume?: TeamspeakAppVolume | null;
+}
+
 const teamspeakEls = {
-  message: document.getElementById("teamspeakMessage"),
-  controls: document.getElementById("teamspeakControls"),
-  channel: document.getElementById("teamspeakChannel"),
-  micMute: document.getElementById("teamspeakMicMute"),
-  deafen: document.getElementById("teamspeakDeafen"),
-  volume: document.getElementById("teamspeakVolume"),
-  volumePct: document.getElementById("teamspeakVolumePct"),
-  volumeIcon: document.getElementById("teamspeakVolumeIcon"),
+  message: byId("teamspeakMessage"),
+  controls: byId("teamspeakControls"),
+  channel: byId("teamspeakChannel") as HTMLSelectElement,
+  micMute: byId("teamspeakMicMute"),
+  deafen: byId("teamspeakDeafen"),
+  volume: byId("teamspeakVolume") as HTMLInputElement,
+  volumePct: byId("teamspeakVolumePct"),
+  volumeIcon: byId("teamspeakVolumeIcon"),
 };
 
 let teamspeakDraggingVolume = false;
 let teamspeakChannelChangePending = false;
 
-function renderTeamspeak(data) {
+function renderTeamspeak(data: TeamspeakStatusResponse | null): void {
   if (!data || !data.configured) {
     teamspeakEls.message.textContent = "TeamSpeak isn't configured on the server yet.";
     teamspeakEls.message.style.display = "block";
@@ -326,8 +432,12 @@ function renderTeamspeak(data) {
   teamspeakEls.controls.style.display = "flex";
 
   if (!teamspeakChannelChangePending) {
-    const channels = (data.channels || []).slice().sort((a, b) => Number(a.channel_order) - Number(b.channel_order));
-    const options = channels.map((c) => `<option value="${c.cid}">${escapeHtml(c.channel_name || c.cid)}</option>`).join("");
+    const channels = (data.channels || [])
+      .slice()
+      .sort((a, b) => Number(a.channel_order) - Number(b.channel_order));
+    const options = channels
+      .map((c) => `<option value="${c.cid}">${escapeHtml(c.channel_name || c.cid)}</option>`)
+      .join("");
     if (teamspeakEls.channel.innerHTML !== options) teamspeakEls.channel.innerHTML = options;
     if (data.cid) teamspeakEls.channel.value = data.cid;
   }
@@ -338,7 +448,7 @@ function renderTeamspeak(data) {
   teamspeakEls.deafen.textContent = data.deafened ? "🎧🚫" : "🎧";
 
   if (!teamspeakDraggingVolume && data.appVolume && data.appVolume.volumePercent != null) {
-    teamspeakEls.volume.value = data.appVolume.volumePercent;
+    teamspeakEls.volume.value = String(data.appVolume.volumePercent);
     teamspeakEls.volumePct.textContent = `${data.appVolume.volumePercent}%`;
     teamspeakEls.volumeIcon.textContent = data.appVolume.muted ? "🔇" : "🔊";
   } else if (data.appVolume && data.appVolume.error) {
@@ -346,11 +456,14 @@ function renderTeamspeak(data) {
   }
 }
 
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function escapeHtml(str: unknown): string {
+  return String(str).replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string)
+  );
 }
 
-async function fetchTeamspeakStatus() {
+async function fetchTeamspeakStatus(): Promise<void> {
   try {
     const res = await fetch("/api/teamspeak/status");
     renderTeamspeak(await res.json());
@@ -359,7 +472,7 @@ async function fetchTeamspeakStatus() {
   }
 }
 
-async function teamspeakCall(method, endpoint, body) {
+async function teamspeakCall(method: string, endpoint: string, body?: Record<string, unknown>): Promise<void> {
   try {
     await fetch(endpoint, {
       method,
@@ -403,11 +516,11 @@ teamspeakEls.volumeIcon.addEventListener("click", () => {
 fetchTeamspeakStatus();
 setInterval(fetchTeamspeakStatus, 5000);
 
-function connect() {
+function connect(): void {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
 
-  ws.addEventListener("message", (event) => {
+  ws.addEventListener("message", (event: MessageEvent) => {
     try {
       render(JSON.parse(event.data));
     } catch (err) {

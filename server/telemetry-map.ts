@@ -6,20 +6,81 @@
 // on every car/track/build. Everything here degrades to `null` instead of
 // throwing so the dashboard never crashes mid-session - it just shows "--".
 
-function v(raw, name) {
+import type { FuelTracker } from "./fuel-tracker";
+
+type TelemetryValue = number | boolean | string | Array<number | boolean | string> | { value?: unknown } | null | undefined;
+
+export type RawTelemetry = Record<string, TelemetryValue>;
+
+export interface TireTelemetry {
+  tempI: number | null;
+  tempM: number | null;
+  tempO: number | null;
+  pressure: number | null;
+  wearI: number | null;
+  wearM: number | null;
+  wearO: number | null;
+}
+
+export interface NormalizedTelemetry {
+  session: {
+    state: string | null;
+    flag: string | null;
+    timeRemain: number | null;
+    lap: number | null;
+    lapsCompleted: number | null;
+    position: number | null;
+    incidents: number | null;
+    onTrack: boolean | null;
+  };
+  delta: {
+    toBest: number | null;
+    toOptimal: number | null;
+  };
+  laps: {
+    current: number | null;
+    last: number | null;
+    best: number | null;
+  };
+  fuel: {
+    level: number | null;
+    pct: number | null;
+    lastLap: number | null;
+    avgPerLap: number | null;
+    lapsRemaining: number | null;
+  };
+  tires: {
+    lf: TireTelemetry;
+    rf: TireTelemetry;
+    lr: TireTelemetry;
+    rr: TireTelemetry;
+  };
+  weather: {
+    airTemp: number | null;
+    trackTemp: number | null;
+    humidity: number | null;
+    windKph: number | null;
+    windDir: number | null;
+    skies: string | null;
+    precipPct: number | null;
+    wetness: number | null;
+  };
+}
+
+function v(raw: RawTelemetry | null | undefined, name: string): any {
   const entry = raw ? raw[name] : undefined;
   if (entry === undefined || entry === null) return null;
   if (typeof entry === "number" || typeof entry === "boolean") return entry;
   if (Array.isArray(entry)) return entry.length ? entry[0] : null;
   if (typeof entry === "object" && "value" in entry) {
-    const val = entry.value;
+    const val = (entry as { value?: unknown }).value;
     if (Array.isArray(val)) return val.length ? val[0] : null;
     return val;
   }
   return null;
 }
 
-const SESSION_STATES = {
+const SESSION_STATES: Record<number, string> = {
   0: "invalid",
   1: "getInCar",
   2: "warmup",
@@ -30,7 +91,7 @@ const SESSION_STATES = {
 };
 
 // Bit flags from irsdk_defines.h, checked in priority order for display.
-const FLAG_PRIORITY = [
+const FLAG_PRIORITY: Array<[string, number]> = [
   ["checkered", 0x00000001],
   ["red", 0x00000010],
   ["black", 0x00010000],
@@ -46,7 +107,7 @@ const FLAG_PRIORITY = [
   ["blue", 0x00000020],
 ];
 
-function flagFromBitmask(mask) {
+function flagFromBitmask(mask: number | null): string | null {
   if (mask == null) return null;
   for (const [name, bit] of FLAG_PRIORITY) {
     if (mask & bit) return name;
@@ -54,14 +115,14 @@ function flagFromBitmask(mask) {
   return "none";
 }
 
-const SKIES = { 0: "clear", 1: "partlyCloudy", 2: "mostlyCloudy", 3: "overcast" };
+const SKIES: Record<number, string> = { 0: "clear", 1: "partlyCloudy", 2: "mostlyCloudy", 3: "overcast" };
 
-function clamp01(n) {
+function clamp01(n: number | null): number | null {
   if (n == null) return null;
   return Math.min(1, Math.max(0, n));
 }
 
-function normalizeTelemetry(raw, fuelTracker) {
+export function normalizeTelemetry(raw: RawTelemetry | null, fuelTracker: FuelTracker): NormalizedTelemetry | null {
   if (!raw) return null;
 
   const lap = v(raw, "Lap");
@@ -156,4 +217,4 @@ function normalizeTelemetry(raw, fuelTracker) {
   };
 }
 
-module.exports = { normalizeTelemetry, v };
+export { v };
