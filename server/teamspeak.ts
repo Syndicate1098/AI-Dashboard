@@ -1,7 +1,16 @@
-import net from "net";
+import fs from "fs";
+import path from "path";
+import { WebSocket } from "ws";
 
 const DEFAULT_HOST = "127.0.0.1";
-const DEFAULT_PORT = 25639;
+const DEFAULT_PORT = 5899;
+const RECONNECT_MS = 3000;
+
+const APP_KEY_FILE = path.join(__dirname, "..", ".teamspeak-apikey.json");
+const APP_IDENTIFIER = "com.aidashboard.teamspeak";
+const APP_VERSION = "1.0.0";
+const APP_NAME = "AI Dashboard";
+const APP_DESCRIPTION = "Second-monitor dashboard TeamSpeak panel";
 
 export class TeamSpeakError extends Error {
   id: number;
@@ -12,146 +21,138 @@ export class TeamSpeakError extends Error {
   }
 }
 
-function tsEscape(value: unknown): string {
-  return String(value).replace(/[\\/ |\n\r\t\x07\b\f\v]/g, (c) => {
-    switch (c) {
-      case "\\":
-        return "\\\\";
-      case "/":
-        return "\\/";
-      case " ":
-        return "\\s";
-      case "|":
-        return "\\p";
-      case "\n":
-        return "\\n";
-      case "\r":
-        return "\\r";
-      case "\t":
-        return "\\t";
-      case "\x07":
-        return "\\a";
-      case "\b":
-        return "\\b";
-      case "\f":
-        return "\\f";
-      case "\v":
-        return "\\v";
-      default:
-        return c;
+// TeamSpeak 6 replaced the classic ClientQuery TCP plugin with "Remote Apps",
+// a WebSocket API on a different port. Connecting apps aren't handed a
+// static API key from a settings screen - instead the first auth request
+// triggers an in-client approval popup, and the server grants an API key in
+// its response that we cache here so future connects skip the popup.
+function loadSavedApiKey(): string {
+  try {
+    return JSON.parse(fs.readFileSync(APP_KEY_FILE, "utf8")).apiKey || "";
+  } catch {
+    return "";
+  }
+}
+
+function saveApiKey(apiKey: string): void {
+  fs.writeFileSync(APP_KEY_FILE, JSON.stringify({ apiKey }), "utf8");
+}
+
+export interface TeamSpeakChannel {
+  cid: string;
+  name: string;
+  parentId: string;
+}
+
+interface RemoteAppsChannel {
+  id: string;
+  parentId: string;
+  properties?: { name?: string };
+}
+
+interface RemoteAppsChannelInfo {
+  rootChannels?: RemoteAppsChannel[];
+  subChannels?: Record<string, RemoteAppsChannel[]>;
+}
+
+// Flattens the { rootChannels, subChannels: { [parentId]: Channel[] } } tree
+// the Remote Apps API returns into a flat list for the UI.
+function flattenChannels(channelInfo?: RemoteAppsChannelInfo): TeamSpeakChannel[] {
+  if (!channelInfo) return [];
+  const out: TeamSpeakChannel[] = [];
+  const walk = (channels?: RemoteAppsChannel[]) => {
+    for (const ch of channels || []) {
+      out.push({ cid: ch.id, name: ch.properties?.name ?? ch.id, parentId: ch.parentId });
+      walk(channelInfo.subChannels?.[ch.id]);
     }
-  });
+  };
+  walk(channelInfo.rootChannels);
+  return out;
 }
 
-function tsUnescape(value: unknown): string {
-  return String(value).replace(/\\(.)/g, (m, c) => {
-    switch (c) {
-      case "\\":
-        return "\\";
-      case "/":
-        return "/";
-      case "s":
-        return " ";
-      case "p":
-        return "|";
-      case "a":
-        return "\x07";
-      case "b":
-        return "\b";
-      case "f":
-        return "\f";
-      case "n":
-        return "\n";
-      case "r":
-        return "\r";
-      case "t":
-        return "\t";
-      case "v":
-        return "\v";
-      default:
-        return c;
-    }
-  });
+interface RemoteAppsClientProperties {
+  inputMuted?: number;
+  outputMuted?: number;
+  [key: string]: unknown;
 }
 
-type TsRecord = Record<string, string | true>;
-
-// One "line" of a ClientQuery response can hold several records separated
-// by "|" (e.g. a channel list) - each record is a run of key=value tokens.
-function parseLine(line: string): TsRecord[] {
-  return line
-    .trim()
-    .split("|")
-    .map((part) => {
-      const record: TsRecord = {};
-      for (const tok of part.trim().split(" ")) {
-        if (!tok) continue;
-        const idx = tok.indexOf("=");
-        if (idx === -1) record[tok] = true;
-        else record[tok.slice(0, idx)] = tsUnescape(tok.slice(idx + 1));
-      }
-      return record;
-    });
+interface RemoteAppsClientInfo {
+  id: number;
+  channelId: string;
+  properties: RemoteAppsClientProperties;
 }
 
-const RECONNECT_MS = 3000;
+interface RemoteAppsConnection {
+  id: number;
+  clientId: number;
+  channelInfos: RemoteAppsChannelInfo;
+  clientInfos: RemoteAppsClientInfo[];
+}
 
-interface QueueItem {
-  cmd: string;
-  resolve: (lines: string[]) => void;
-  reject: (err: Error) => void;
-  lines: string[];
+interface RemoteAppsAuthPayload {
+  apiKey?: string;
+  currentConnectionId?: number;
+  connections?: RemoteAppsConnection[];
+}
+
+interface RemoteAppsMessage {
+  type: string;
+  status?: { code: number; message?: string };
+  payload?: Record<string, unknown>;
 }
 
 export interface TeamSpeakClientOptions {
   host?: string;
   port?: string | number;
   apiKey?: string;
+  enabled?: boolean;
 }
 
-export interface VoiceStatus {
-  clid: string;
-  cid: string;
+interface TeamSpeakState {
+  channels: TeamSpeakChannel[];
+  cid: string | null;
+  clid: number | null;
   micMuted: boolean;
   deafened: boolean;
 }
 
-export interface TeamSpeakStatus extends VoiceStatus {
-  channels: TsRecord[];
+export interface TeamSpeakStatus {
+  channels: TeamSpeakChannel[];
+  cid: string | null;
+  clid: number | null;
+  micMuted: boolean;
+  deafened: boolean;
 }
 
 export class TeamSpeakClient {
   private host: string;
   private port: number;
-  private apiKey: string | undefined;
+  private apiKey: string;
+  private enabled: boolean;
 
-  private socket: net.Socket | null = null;
-  private buffer = "";
-  private bannerLinesRemaining = 0;
-  private queue: QueueItem[] = [];
-  private current: QueueItem | null = null;
-
+  private ws: WebSocket | null = null;
   private connected = false;
   private authorized = false;
   private _connecting = false;
   private _lastAttempt = 0;
 
-  constructor({ host, port, apiKey }: TeamSpeakClientOptions) {
+  private state: TeamSpeakState = { channels: [], cid: null, clid: null, micMuted: false, deafened: false };
+
+  constructor({ host, port, apiKey, enabled }: TeamSpeakClientOptions) {
     this.host = host || DEFAULT_HOST;
     this.port = Number(port) || DEFAULT_PORT;
-    this.apiKey = apiKey;
+    this.apiKey = apiKey || loadSavedApiKey();
+    this.enabled = Boolean(enabled);
   }
 
   isConfigured(): boolean {
-    return Boolean(this.apiKey);
+    return this.enabled;
   }
 
   isReady(): boolean {
     return this.connected && this.authorized;
   }
 
-  // Called on a timer by the server - cheap no-op unless we're actually
-  // disconnected and due for a retry.
   ensureConnected(): void {
     if (!this.isConfigured() || this.connected || this._connecting) return;
     if (Date.now() - this._lastAttempt < RECONNECT_MS) return;
@@ -161,144 +162,134 @@ export class TeamSpeakClient {
 
   private _connect(): void {
     this._connecting = true;
-    this.bannerLinesRemaining = 2; // ClientQuery greets with two banner lines
-    const socket = net.createConnection({ host: this.host, port: this.port });
-    this.socket = socket;
-    socket.setEncoding("utf8");
-    socket.setTimeout(10000);
+    const ws = new WebSocket(`ws://${this.host}:${this.port}`);
+    this.ws = ws;
 
-    socket.on("data", (chunk) => this._onData(chunk.toString()));
-    socket.on("timeout", () => socket.destroy(new Error("timed out")));
-    socket.on("error", () => {
+    ws.on("open", () => {
+      this.connected = true;
+      this._connecting = false;
+      this._sendAuth();
+    });
+    ws.on("message", (data) => this._onMessage(data.toString()));
+    ws.on("error", () => {
       // 'close' fires right after and does the real cleanup/backoff.
     });
-    socket.on("close", () => {
+    ws.on("close", () => {
       this._connecting = false;
       this.connected = false;
       this.authorized = false;
-      this.socket = null;
-      this.buffer = "";
-      this._failAll(new TeamSpeakError("TeamSpeak ClientQuery not connected", -1));
+      this.ws = null;
     });
   }
 
-  private _onData(chunk: string): void {
-    // ClientQuery terminates lines with "\n\r" (LF then CR, not the usual
-    // CRLF) - strip all \r outright rather than trying to match order.
-    this.buffer += chunk.replace(/\r/g, "");
-    let idx: number;
-    while ((idx = this.buffer.indexOf("\n")) !== -1) {
-      const line = this.buffer.slice(0, idx);
-      this.buffer = this.buffer.slice(idx + 1);
-      this._onLine(line);
-    }
+  private _sendAuth(): void {
+    this.ws?.send(
+      JSON.stringify({
+        type: "auth",
+        payload: {
+          identifier: APP_IDENTIFIER,
+          version: APP_VERSION,
+          name: APP_NAME,
+          description: APP_DESCRIPTION,
+          content: { apiKey: this.apiKey },
+        },
+      })
+    );
   }
 
-  private _onLine(line: string): void {
-    if (this.bannerLinesRemaining > 0) {
-      this.bannerLinesRemaining--;
-      if (this.bannerLinesRemaining === 0) {
-        this.connected = true;
-        this._connecting = false;
-        this._authenticate();
-      }
+  private _onMessage(raw: string): void {
+    let msg: RemoteAppsMessage;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
       return;
     }
 
-    if (!line.trim()) return;
-    const current = this.current;
-    if (!current) return; // unsolicited notify line - we don't subscribe to any
-
-    if (line.startsWith("error ")) {
-      const info = parseLine(line)[0] || {};
-      const id = Number(info.id || 0);
-      this.current = null;
-      if (id === 0) current.resolve(current.lines);
-      else current.reject(new TeamSpeakError(tsUnescape(info.msg || "unknown error"), id));
-      this._pump();
-    } else {
-      current.lines.push(line);
+    switch (msg.type) {
+      case "auth":
+        this._onAuth(msg);
+        break;
+      case "channels":
+        this.state.channels = flattenChannels((msg.payload?.info as RemoteAppsChannelInfo) || undefined);
+        break;
+      case "clientMoved":
+        if (msg.payload?.clientId === this.state.clid) {
+          this.state.cid = msg.payload.newChannelId as string;
+        }
+        break;
+      case "clientPropertiesUpdated":
+        if (msg.payload?.clientId === this.state.clid) {
+          this._applyClientProperties(msg.payload.properties as RemoteAppsClientProperties);
+        }
+        break;
+      default:
+      // Other push events (channelPropertiesUpdated, serverPropertiesUpdated, ...)
+      // aren't needed for the read-only status panel yet.
     }
   }
 
-  private async _authenticate(): Promise<void> {
-    try {
-      await this._enqueue(`auth apikey=${tsEscape(this.apiKey)}`);
-      this.authorized = true;
-    } catch (err) {
+  private _onAuth(msg: RemoteAppsMessage): void {
+    if (msg.status && msg.status.code !== 0) {
       this.authorized = false;
-      console.warn("[teamspeak] auth failed - check TEAMSPEAK_APIKEY:", (err as Error).message);
-      this.socket?.destroy();
+      console.warn(
+        "[teamspeak] auth rejected -",
+        msg.status.message || "unknown error",
+        "- open TeamSpeak and approve the connection request if prompted."
+      );
+      this.ws?.close();
+      return;
+    }
+
+    this.authorized = true;
+    const payload = (msg.payload || {}) as RemoteAppsAuthPayload;
+    if (payload.apiKey && payload.apiKey !== this.apiKey) {
+      this.apiKey = payload.apiKey;
+      saveApiKey(payload.apiKey);
+    }
+
+    const connections = payload.connections || [];
+    const conn = connections.find((c) => c.id === payload.currentConnectionId) || connections[0];
+    if (conn) this._applyConnection(conn);
+  }
+
+  private _applyConnection(conn: RemoteAppsConnection): void {
+    this.state.clid = conn.clientId;
+    this.state.channels = flattenChannels(conn.channelInfos);
+
+    const me = (conn.clientInfos || []).find((c) => c.id === conn.clientId);
+    if (me) {
+      this.state.cid = me.channelId;
+      this._applyClientProperties(me.properties);
     }
   }
 
-  private _enqueue(cmd: string): Promise<string[]> {
-    return new Promise((resolve, reject) => {
-      this.queue.push({ cmd, resolve, reject, lines: [] });
-      this._pump();
-    });
-  }
-
-  private _pump(): void {
-    if (this.current || !this.socket || this.socket.destroyed) return;
-    const next = this.queue.shift();
-    if (!next) return;
-    this.current = next;
-    this.socket.write(next.cmd + "\n");
-  }
-
-  private _failAll(err: Error): void {
-    if (this.current) {
-      this.current.reject(err);
-      this.current = null;
-    }
-    const pending = this.queue;
-    this.queue = [];
-    for (const item of pending) item.reject(err);
-  }
-
-  async command(cmd: string): Promise<TsRecord[]> {
-    if (!this.isReady()) throw new TeamSpeakError("TeamSpeak ClientQuery not connected", -1);
-    const lines = await this._enqueue(cmd);
-    return lines.flatMap(parseLine);
-  }
-
-  async whoami(): Promise<TsRecord> {
-    const [me] = await this.command("whoami");
-    return me;
-  }
-
-  async listChannels(): Promise<TsRecord[]> {
-    return this.command("channellist");
-  }
-
-  async getVoiceStatus(): Promise<VoiceStatus> {
-    const me = await this.whoami();
-    const clid = me.clid as string;
-    const [vars] = await this.command(`clientvariable clid=${clid} client_input_muted client_output_muted`);
-    return {
-      clid,
-      cid: me.cid as string,
-      micMuted: vars.client_input_muted === "1",
-      deafened: vars.client_output_muted === "1",
-    };
-  }
-
-  async moveToChannel(cid: string): Promise<void> {
-    const me = await this.whoami();
-    await this.command(`clientmove clid=${me.clid} cid=${cid}`);
-  }
-
-  async setMicMuted(muted: boolean): Promise<void> {
-    await this.command(`clientupdate CLIENT_INPUT_MUTED=${muted ? 1 : 0}`);
-  }
-
-  async setDeafened(deafened: boolean): Promise<void> {
-    await this.command(`clientupdate CLIENT_OUTPUT_MUTED=${deafened ? 1 : 0}`);
+  private _applyClientProperties(props: RemoteAppsClientProperties = {}): void {
+    if (props.inputMuted !== undefined) this.state.micMuted = Number(props.inputMuted) === 1;
+    if (props.outputMuted !== undefined) this.state.deafened = Number(props.outputMuted) === 1;
   }
 
   async getStatus(): Promise<TeamSpeakStatus> {
-    const [channels, voice] = await Promise.all([this.listChannels(), this.getVoiceStatus()]);
-    return { channels, ...voice };
+    return {
+      channels: this.state.channels,
+      cid: this.state.cid,
+      clid: this.state.clid,
+      micMuted: this.state.micMuted,
+      deafened: this.state.deafened,
+    };
+  }
+
+  // TeamSpeak 6's Remote Apps protocol doesn't have a publicly documented
+  // command for these yet - only the auth handshake and push events have
+  // been reverse-engineered so far. Panel is read-only until that's confirmed.
+  async moveToChannel(_cid: string): Promise<void> {
+    throw new TeamSpeakError("Channel switching isn't supported yet on TeamSpeak 6 Remote Apps", 501);
+  }
+
+  async setMicMuted(_muted: boolean): Promise<void> {
+    throw new TeamSpeakError("Mic mute isn't supported yet on TeamSpeak 6 Remote Apps", 501);
+  }
+
+  async setDeafened(_deafened: boolean): Promise<void> {
+    throw new TeamSpeakError("Deafen isn't supported yet on TeamSpeak 6 Remote Apps", 501);
   }
 }

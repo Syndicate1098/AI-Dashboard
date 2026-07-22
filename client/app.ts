@@ -380,8 +380,8 @@ setInterval(fetchSpotifyStatus, 5000);
 // ---------- TeamSpeak widget ----------
 interface TeamspeakChannel {
   cid: string;
-  channel_name?: string;
-  channel_order?: string | number;
+  name?: string;
+  parentId?: string;
 }
 
 interface TeamspeakAppVolume {
@@ -404,8 +404,8 @@ const teamspeakEls = {
   message: byId("teamspeakMessage"),
   controls: byId("teamspeakControls"),
   channel: byId("teamspeakChannel") as HTMLSelectElement,
-  micMute: byId("teamspeakMicMute"),
-  deafen: byId("teamspeakDeafen"),
+  micMute: byId("teamspeakMicMute") as HTMLButtonElement,
+  deafen: byId("teamspeakDeafen") as HTMLButtonElement,
   volume: byId("teamspeakVolume") as HTMLInputElement,
   volumePct: byId("teamspeakVolumePct"),
   volumeIcon: byId("teamspeakVolumeIcon"),
@@ -422,7 +422,7 @@ function renderTeamspeak(data: TeamspeakStatusResponse | null): void {
     return;
   }
   if (!data.connected) {
-    teamspeakEls.message.textContent = "Waiting for TeamSpeak (open the client with ClientQuery enabled)...";
+    teamspeakEls.message.textContent = "Waiting for TeamSpeak (open the client with Remote Apps enabled, and approve the connection request if prompted)...";
     teamspeakEls.message.style.display = "block";
     teamspeakEls.controls.style.display = "none";
     return;
@@ -432,15 +432,20 @@ function renderTeamspeak(data: TeamspeakStatusResponse | null): void {
   teamspeakEls.controls.style.display = "flex";
 
   if (!teamspeakChannelChangePending) {
-    const channels = (data.channels || [])
-      .slice()
-      .sort((a, b) => Number(a.channel_order) - Number(b.channel_order));
-    const options = channels
-      .map((c) => `<option value="${c.cid}">${escapeHtml(c.channel_name || c.cid)}</option>`)
-      .join("");
+    const channels = (data.channels || []).slice();
+    const options = channels.map((c) => `<option value="${c.cid}">${escapeHtml(c.name || c.cid)}</option>`).join("");
     if (teamspeakEls.channel.innerHTML !== options) teamspeakEls.channel.innerHTML = options;
     if (data.cid) teamspeakEls.channel.value = data.cid;
   }
+
+  // Channel switching / mic mute / deafen are read-only for now: TeamSpeak 6
+  // Remote Apps doesn't have a publicly documented command for these yet.
+  teamspeakEls.channel.disabled = true;
+  teamspeakEls.channel.title = "Read-only until TeamSpeak 6 Remote Apps channel-switch command is confirmed";
+  teamspeakEls.micMute.disabled = true;
+  teamspeakEls.micMute.title = "Read-only until TeamSpeak 6 Remote Apps mute command is confirmed";
+  teamspeakEls.deafen.disabled = true;
+  teamspeakEls.deafen.title = "Read-only until TeamSpeak 6 Remote Apps deafen command is confirmed";
 
   teamspeakEls.micMute.classList.toggle("active", Boolean(data.micMuted));
   teamspeakEls.micMute.textContent = data.micMuted ? "🎤🚫" : "🎤";
