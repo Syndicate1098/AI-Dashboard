@@ -18,10 +18,13 @@ It talks directly to iRacing's telemetry SDK — no SimHub required.
 iRacing  →  irsdk-node (shared memory)  →  Node server  →  WebSocket  →  browser dashboard
 ```
 
-`server/index.js` reads live telemetry, normalizes it (`server/telemetry-map.js`),
-tracks fuel-per-lap itself (`server/fuel-tracker.js`), and pushes updates to any
-connected browser 10 times a second over a WebSocket. `public/` is the dashboard
-itself — plain HTML/CSS/JS, easy to restyle.
+`server/index.ts` reads live telemetry, normalizes it (`server/telemetry-map.ts`),
+tracks fuel-per-lap itself (`server/fuel-tracker.ts`), and pushes updates to any
+connected browser 10 times a second over a WebSocket. The whole app is written in
+TypeScript — server sources live in `server/`, the browser client source is
+`client/app.ts`. `npm start`/`npm run mock` compile everything with `tsc` first
+(server → `dist/`, client → `public/app.js`) before running, so `public/` ends up
+holding the static HTML/CSS plus the compiled dashboard script, easy to restyle.
 
 ## Requirements
 
@@ -76,7 +79,7 @@ iRacing's SDK is stable, but not every field is populated on every
 car/track/build. Open **http://localhost:8899/api/raw** while iRacing is
 running to see the exact raw telemetry variable names and values iRacing is
 sending. If something you expect is named differently, update the mapping in
-`server/telemetry-map.js` (each field pulls from a documented iRacing
+`server/telemetry-map.ts` (each field pulls from a documented iRacing
 variable name, e.g. `LFtempCL`, `FuelLevel`, `LapDeltaToBestLap`).
 
 ## Spotify integration

@@ -3,21 +3,19 @@
 // per-lap consumption by watching for lap-number changes ourselves.
 const HISTORY_SIZE = 5;
 
-class FuelTracker {
-  constructor() {
-    this.lastLap = null;
-    this.lastLevelAtLapStart = null;
-    this.history = [];
-  }
+export class FuelTracker {
+  private lastLap: number | null = null;
+  private lastLevelAtLapStart: number | null = null;
+  private history: number[] = [];
 
-  reset() {
+  reset(): void {
     this.lastLap = null;
     this.lastLevelAtLapStart = null;
     this.history = [];
   }
 
   // lap: current lap number, level: current fuel level in liters
-  update(lap, level) {
+  update(lap: number | null, level: number | null): void {
     if (lap == null || level == null) return;
 
     if (this.lastLap === null) {
@@ -27,7 +25,7 @@ class FuelTracker {
     }
 
     if (lap !== this.lastLap) {
-      const used = this.lastLevelAtLapStart - level;
+      const used = (this.lastLevelAtLapStart as number) - level;
       // Ignore refuels (pit stops) and sensor noise/negative values.
       if (used > 0 && used < 30) {
         this.history.push(used);
@@ -38,21 +36,19 @@ class FuelTracker {
     }
   }
 
-  lastLapUsage() {
+  lastLapUsage(): number | null {
     return this.history.length ? this.history[this.history.length - 1] : null;
   }
 
-  averageUsage() {
+  averageUsage(): number | null {
     if (!this.history.length) return null;
     const sum = this.history.reduce((a, b) => a + b, 0);
     return sum / this.history.length;
   }
 
-  lapsRemaining(currentLevel) {
+  lapsRemaining(currentLevel: number | null): number | null {
     const avg = this.averageUsage();
     if (!avg || currentLevel == null) return null;
     return currentLevel / avg;
   }
 }
-
-module.exports = { FuelTracker };

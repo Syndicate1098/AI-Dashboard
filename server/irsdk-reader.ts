@@ -8,17 +8,22 @@
 // the native module maps iRacing's shared memory, or between frames) and must
 // NOT be treated as "iRacing quit" - only tear down and reconnect after many
 // consecutive empty reads.
+import type { IRacingSDK } from "irsdk-node";
+import type { RawTelemetry } from "./telemetry-map";
+
 const MAX_CONSECUTIVE_MISSES = 50; // ~5s at a 100ms tick
 
-class IracingReader {
-  constructor(IRacingSDK) {
-    this.IRacingSDK = IRacingSDK;
-    this.sdk = null;
-    this.connected = false;
-    this.missCount = 0;
+export class IracingReader {
+  private IRacingSDK: typeof IRacingSDK;
+  private sdk: InstanceType<typeof IRacingSDK> | null = null;
+  private connected = false;
+  private missCount = 0;
+
+  constructor(IRacingSDKCtor: typeof IRacingSDK) {
+    this.IRacingSDK = IRacingSDKCtor;
   }
 
-  async ensureStarted() {
+  async ensureStarted(): Promise<boolean> {
     if (this.sdk) return this.connected;
     const running = await this.IRacingSDK.IsSimRunning();
     if (!running) return false;
@@ -29,13 +34,13 @@ class IracingReader {
     return true;
   }
 
-  isRunning() {
+  isRunning(): boolean {
     return this.connected;
   }
 
   // Called on every tick from index.js. Returns the raw telemetry object,
   // or null if there's nothing new yet.
-  getTelemetry() {
+  getTelemetry(): RawTelemetry | null {
     if (!this.sdk) return null;
 
     const gotData = this.sdk.waitForData(100);
@@ -53,20 +58,18 @@ class IracingReader {
     this.missCount = 0;
     if (!this.connected) console.log("[irsdk] receiving live telemetry.");
     this.connected = true;
-    return this.sdk.getTelemetry();
+    return this.sdk.getTelemetry() as RawTelemetry;
   }
 }
 
-function tryLoadIracingReader() {
+export function tryLoadIracingReader(): IracingReader | null {
   if (process.platform !== "win32") return null;
   try {
     // eslint-disable-next-line global-require
-    const { IRacingSDK } = require("irsdk-node");
-    return new IracingReader(IRacingSDK);
+    const { IRacingSDK: IRacingSDKCtor } = require("irsdk-node") as typeof import("irsdk-node");
+    return new IracingReader(IRacingSDKCtor);
   } catch (err) {
-    console.warn("[irsdk] irsdk-node not available, falling back to mock data:", err.message);
+    console.warn("[irsdk] irsdk-node not available, falling back to mock data:", (err as Error).message);
     return null;
   }
 }
-
-module.exports = { IracingReader, tryLoadIracingReader };

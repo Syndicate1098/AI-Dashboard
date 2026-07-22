@@ -1,70 +1,93 @@
-const fs = require("fs");
-const path = require("path");
+import fs from "fs";
+import path from "path";
 
 const TOKEN_FILE = path.join(__dirname, "..", ".spotify-tokens.json");
 const AUTH_BASE = "https://accounts.spotify.com";
 const API_BASE = "https://api.spotify.com/v1";
 const SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
 
-class SpotifyError extends Error {
-  constructor(message, status) {
+export class SpotifyError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
     super(message);
     this.status = status;
   }
 }
 
-class SpotifyClient {
-  constructor({ clientId, clientSecret, redirectUri }) {
+export interface SpotifyClientOptions {
+  clientId: string | undefined;
+  clientSecret: string | undefined;
+  redirectUri: string | undefined;
+}
+
+interface StoredTokens {
+  refreshToken?: string | null;
+}
+
+interface TokenResponse {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  error_description?: string;
+}
+
+export class SpotifyClient {
+  private clientId: string | undefined;
+  private clientSecret: string | undefined;
+  private redirectUri: string | undefined;
+  private accessToken: string | null = null;
+  private accessExpiresAt = 0;
+  private refreshToken: string | null = null;
+
+  constructor({ clientId, clientSecret, redirectUri }: SpotifyClientOptions) {
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.redirectUri = redirectUri;
-    this.accessToken = null;
-    this.accessExpiresAt = 0;
-    this.refreshToken = null;
     this._loadTokens();
   }
 
-  isConfigured() {
+  isConfigured(): boolean {
     return Boolean(this.clientId && this.clientSecret && this.redirectUri);
   }
 
-  isAuthorized() {
+  isAuthorized(): boolean {
     return Boolean(this.refreshToken);
   }
 
-  _loadTokens() {
+  private _loadTokens(): void {
     try {
-      const data = JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8"));
+      const data = JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8")) as StoredTokens;
       this.refreshToken = data.refreshToken || null;
     } catch {
       this.refreshToken = null;
     }
   }
 
-  _saveTokens() {
+  private _saveTokens(): void {
     fs.writeFileSync(TOKEN_FILE, JSON.stringify({ refreshToken: this.refreshToken }), "utf8");
   }
 
-  _authHeader() {
+  private _authHeader(): string {
     return "Basic " + Buffer.from(`${this.clientId}:${this.clientSecret}`).toString("base64");
   }
 
-  getAuthorizeUrl(state) {
+  getAuthorizeUrl(state: string): string {
     const params = new URLSearchParams({
       response_type: "code",
-      client_id: this.clientId,
+      client_id: this.clientId || "",
       scope: SCOPES,
-      redirect_uri: this.redirectUri,
+      redirect_uri: this.redirectUri || "",
       state,
     });
     return `${AUTH_BASE}/authorize?${params}`;
   }
 
-  async exchangeCode(code) {
+  async exchangeCode(code: string): Promise<void> {
     const body = new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      redirect_uri: this.redirectUri,
+      redirect_uri: this.redirectUri || "",
     });
     const res = await fetch(`${AUTH_BASE}/api/token`, {
       method: "POST",
@@ -74,7 +97,7 @@ class SpotifyClient {
       },
       body,
     });
-    const data = await res.json();
+    const data = (await res.json()) as TokenResponse;
     if (!res.ok) throw new SpotifyError(data.error_description || "token exchange failed", res.status);
     this.accessToken = data.access_token;
     this.accessExpiresAt = Date.now() + data.expires_in * 1000;
@@ -82,7 +105,7 @@ class SpotifyClient {
     this._saveTokens();
   }
 
-  async _refresh() {
+  private async _refresh(): Promise<string> {
     if (!this.refreshToken) throw new SpotifyError("not authorized", 401);
     const body = new URLSearchParams({
       grant_type: "refresh_token",
@@ -96,7 +119,7 @@ class SpotifyClient {
       },
       body,
     });
-    const data = await res.json();
+    const data = (await res.json()) as TokenResponse;
     if (!res.ok) {
       if (res.status === 400) {
         // Refresh token was revoked/invalid - the user needs to reconnect.
@@ -114,15 +137,19 @@ class SpotifyClient {
     return this.accessToken;
   }
 
-  async _ensureAccessToken() {
+  private async _ensureAccessToken(): Promise<string> {
     if (this.accessToken && Date.now() < this.accessExpiresAt - 5000) return this.accessToken;
     return this._refresh();
   }
 
-  async _request(method, endpoint, { query, body } = {}) {
+  private async _request(
+    method: string,
+    endpoint: string,
+    { query, body }: { query?: Record<string, string | number>; body?: unknown } = {}
+  ): Promise<any> {
     const token = await this._ensureAccessToken();
     const url = new URL(`${API_BASE}${endpoint}`);
-    if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+    if (query) for (const [k, val] of Object.entries(query)) url.searchParams.set(k, String(val));
 
     const res = await fetch(url, {
       method,
@@ -139,7 +166,7 @@ class SpotifyClient {
     if (!res.ok) {
       let message = `Spotify API error (${res.status})`;
       try {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: { message?: string } };
         message = data.error?.message || message;
       } catch {
         // ignore non-JSON error bodies
@@ -151,29 +178,27 @@ class SpotifyClient {
     return text ? JSON.parse(text) : null;
   }
 
-  getPlaybackState() {
+  getPlaybackState(): Promise<any> {
     return this._request("GET", "/me/player");
   }
 
-  play() {
+  play(): Promise<any> {
     return this._request("PUT", "/me/player/play");
   }
 
-  pause() {
+  pause(): Promise<any> {
     return this._request("PUT", "/me/player/pause");
   }
 
-  next() {
+  next(): Promise<any> {
     return this._request("POST", "/me/player/next");
   }
 
-  previous() {
+  previous(): Promise<any> {
     return this._request("POST", "/me/player/previous");
   }
 
-  setVolume(percent) {
+  setVolume(percent: number): Promise<any> {
     return this._request("PUT", "/me/player/volume", { query: { volume_percent: percent } });
   }
 }
-
-module.exports = { SpotifyClient, SpotifyError };

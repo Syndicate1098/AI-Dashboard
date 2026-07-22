@@ -4,10 +4,12 @@
   "description": "A custom second-monitor dashboard for iRacing: timing/delta, tyres, fuel and weather/track state.",
   "private": true,
   "type": "commonjs",
-  "main": "server/index.js",
+  "main": "dist/index.js",
   "scripts": {
-    "start": "node server/index.js",
-    "mock": "cross-env IRACING_MOCK=1 node server/index.js"
+    "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.client.json",
+    "prestart": "npm run build",
+    "start": "node dist/index.js",
+    "mock": "cross-env IRACING_MOCK=1 npm start"
   },
   "dependencies": {
     "cross-env": "^7.0.3",
@@ -20,5 +22,11 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/node": "^26.1.1",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.0.2"
   }
 }

@@ -1,13 +1,24 @@
-const os = require("os");
-const path = require("path");
-const { execFile } = require("child_process");
+import os from "os";
+import path from "path";
+import { execFile } from "child_process";
 
 const SCRIPT_PATH = path.join(__dirname, "scripts", "app-volume.ps1");
-const isWindows = os.platform() === "win32";
+export const isWindows = os.platform() === "win32";
 
-class AppVolumeError extends Error {}
+export class AppVolumeError extends Error {}
 
-function runScript(args) {
+interface AppVolumeScriptResult {
+  Volume: number;
+  Muted: boolean;
+  error?: string;
+}
+
+export interface AppVolumeStatus {
+  volumePercent: number;
+  muted: boolean;
+}
+
+function runScript(args: string[]): Promise<AppVolumeScriptResult> {
   return new Promise((resolve, reject) => {
     execFile(
       "powershell.exe",
@@ -15,7 +26,7 @@ function runScript(args) {
       { windowsHide: true, timeout: 8000 },
       (err, stdout, stderr) => {
         const text = (stdout || stderr || "").trim();
-        let data = null;
+        let data: AppVolumeScriptResult | null = null;
         try {
           data = JSON.parse(text);
         } catch {
@@ -30,23 +41,21 @@ function runScript(args) {
   });
 }
 
-async function getAppVolume(processName) {
+export async function getAppVolume(processName: string): Promise<AppVolumeStatus> {
   if (!isWindows) throw new AppVolumeError("app volume control is only available on Windows");
   const data = await runScript(["-ProcessName", processName, "-Get"]);
   return { volumePercent: Math.round(data.Volume * 100), muted: Boolean(data.Muted) };
 }
 
-async function setAppVolume(processName, percent) {
+export async function setAppVolume(processName: string, percent: number): Promise<AppVolumeStatus> {
   if (!isWindows) throw new AppVolumeError("app volume control is only available on Windows");
   const level = Math.min(100, Math.max(0, Number(percent))) / 100;
   const data = await runScript(["-ProcessName", processName, "-SetVolume", String(level)]);
   return { volumePercent: Math.round(data.Volume * 100), muted: Boolean(data.Muted) };
 }
 
-async function setAppMuted(processName, muted) {
+export async function setAppMuted(processName: string, muted: boolean): Promise<AppVolumeStatus> {
   if (!isWindows) throw new AppVolumeError("app volume control is only available on Windows");
   const data = await runScript(["-ProcessName", processName, "-SetMuted", muted ? "1" : "0"]);
   return { volumePercent: Math.round(data.Volume * 100), muted: Boolean(data.Muted) };
 }
-
-module.exports = { isWindows, getAppVolume, setAppVolume, setAppMuted, AppVolumeError };
