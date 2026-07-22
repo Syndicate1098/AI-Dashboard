@@ -43,6 +43,7 @@ const teamspeak = new TeamSpeakClient({
   host: process.env.TEAMSPEAK_HOST,
   port: process.env.TEAMSPEAK_PORT,
   apiKey: process.env.TEAMSPEAK_APIKEY,
+  enabled: process.env.TEAMSPEAK_ENABLED === "true",
 });
 const TEAMSPEAK_PROCESS_NAME = process.env.TEAMSPEAK_PROCESS_NAME || "ts3client_win64";
 

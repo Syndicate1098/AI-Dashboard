@@ -4,3 +4,4 @@ npm-debug.log*
 .spotify-tokens.json
 dist/
 public/app.js
+.teamspeak-apikey.json
